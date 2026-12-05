@@ -4,7 +4,8 @@ import okhttp3.MultipartBody
 import retrofit2.http.*
 
 interface ApiService {
-    @Multipart @POST("api/uploads/image") suspend fun uploadImage(@Part image: MultipartBody.Part, @Query("type") type: String? = null): ApiResponse<Map<String, String>>
+    @Multipart @POST("api/uploads/image") suspend fun uploadImage(@Part image: MultipartBody.Part, @Query("type") type: String? = null, @Query("hash") hash: String? = null): ApiResponse<Map<String, String>>
+    @GET("api/uploads/check-hash") suspend fun checkImageHash(@Query("hash") hash: String, @Query("roomId") roomId: Long? = null): ApiResponse<ImageHashCheckResponse>
     @POST("api/auth/login") suspend fun login(@Body body: LoginRequest): ApiResponse<AuthResponse>
     @POST("api/auth/register") suspend fun register(@Body body: RegisterRequest): ApiResponse<AuthResponse>
     @POST("api/auth/forgot-password") suspend fun forgotPassword(@Body body: ForgotPasswordRequest): ApiResponse<Any>

@@ -1,26 +1,33 @@
 package vn.edu.thuetro.ui
 
-import android.util.Log
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
-import org.json.JSONObject
-import retrofit2.HttpException
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import coil.load
 import com.google.android.material.textfield.TextInputEditText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import retrofit2.HttpException
 import vn.edu.thuetro.R
-import android.content.Intent
 import vn.edu.thuetro.data.*
+import vn.edu.thuetro.vision.BitmapDecodeHelper
+import vn.edu.thuetro.vision.ImageQualityScanner
+import vn.edu.thuetro.vision.ImageScanResult
+import java.io.File
+import java.io.IOException
 
 
 class RoomFormActivity : AppCompatActivity() {
@@ -28,7 +35,21 @@ class RoomFormActivity : AppCompatActivity() {
     private val statusCodes = listOf("AVAILABLE", "RESERVED", "RENTED", "HIDDEN")
     private val statusLabels = listOf("Còn trống", "Đã giữ chỗ", "Đã cho thuê", "Ẩn tin")
     private lateinit var api: ApiService
-    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { uploadImage(it) } }
+    private val uploadedImageHashes = mutableListOf<String>()
+    private var pendingCameraUri: Uri? = null
+    private var lastSourceWasCamera = false
+    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        lastSourceWasCamera = false
+        uri?.let { scanAndReviewImage(it) }
+    }
+    private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (captured && uri != null) {
+            lastSourceWasCamera = true
+            scanAndReviewImage(uri)
+        }
+    }
     private var latitude: Double? = null
     private var longitude: Double? = null
     private val pickLocation = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -51,6 +72,7 @@ class RoomFormActivity : AppCompatActivity() {
         findViewById<Button>(R.id.save).setOnClickListener { save() }
         findViewById<Button>(R.id.delete).setOnClickListener { confirm("Ẩn tin đăng", "Tin sẽ không còn hiển thị với người thuê.") { delete() } }
         findViewById<Button>(R.id.pickImage).setOnClickListener { pickImage.launch("image/*") }
+        findViewById<Button>(R.id.captureImage).setOnClickListener { launchCameraCapture() }
         findViewById<Button>(R.id.pickLocation).setOnClickListener {
             val i = Intent(this, MapPickerActivity::class.java)
             latitude?.let { i.putExtra("lat", it) }
@@ -61,23 +83,90 @@ class RoomFormActivity : AppCompatActivity() {
         loadAmenities()
     }
 
-    private fun uploadImage(uri: Uri) = lifecycleScope.launch {
-        try {
-            findViewById<Button>(R.id.pickImage).isEnabled = false
-            toast("Đang tải ảnh lên...")
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (bytes == null) { toast("Không đọc được ảnh đã chọn."); return@launch }
-            val mimeType = contentResolver.getType(uri) ?: "image/jpeg"
-            val ext = if (mimeType.contains("png")) "png" else "jpg"
-            val body = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
-            val part = MultipartBody.Part.createFormData("image", "room.$ext", body)
-            val result = api.uploadImage(part)
-            val url = result.data?.get("url")
-            if (result.success && url != null) { addImageUrl(url); toast("Đã thêm ảnh.") }
-            else toast(result.message.ifBlank { "Tải ảnh lên thất bại." })
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { toast(e.apiMessage() ?: "Tải ảnh lên thất bại. Kiểm tra kết nối tới server.") }
-        finally { findViewById<Button>(R.id.pickImage).isEnabled = true }
+    private fun launchCameraCapture() {
+        runCatching {
+            val dir = File(cacheDir, "captures").apply { mkdirs() }
+            val photoFile = File(dir, "room_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", photoFile)
+            pendingCameraUri = uri
+            takePicture.launch(uri)
+        }.onFailure {
+            toast("Không mở được camera trên thiết bị này.")
+        }
+    }
+
+    private fun setImageButtonsEnabled(enabled: Boolean) {
+        findViewById<Button>(R.id.pickImage).isEnabled = enabled
+        findViewById<Button>(R.id.captureImage).isEnabled = enabled
+    }
+
+    private fun scanAndReviewImage(uri: Uri) {
+        lifecycleScope.launch {
+            try {
+                setImageButtonsEnabled(false)
+                toast("Đang quét kiểm định ảnh AI (6 tầng)...")
+                val result = ImageQualityScanner.scan(
+                    context = this@RoomFormActivity,
+                    uri = uri,
+                    localExistingHashes = uploadedImageHashes,
+                    remoteHashChecker = { hash ->
+                        runCatching {
+                            api.checkImageHash(hash, roomId.takeIf { it > 0 }).data
+                        }.getOrNull()
+                    }
+                )
+                if (result == null) {
+                    toast("Không đọc được ảnh đã chọn.")
+                    return@launch
+                }
+                ImageScanResultDialog.show(
+                    context = this@RoomFormActivity,
+                    scope = lifecycleScope,
+                    initialResult = result,
+                    onConfirmUpload = { approved -> uploadApprovedImage(approved) },
+                    onChooseAnother = {
+                        if (lastSourceWasCamera) launchCameraCapture() else pickImage.launch("image/*")
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("RoomForm", "Image scan failed", e)
+                toast("Không thể phân tích ảnh. Vui lòng thử ảnh khác.")
+            } finally {
+                setImageButtonsEnabled(true)
+            }
+        }
+    }
+
+    private fun uploadApprovedImage(scanResult: ImageScanResult) {
+        lifecycleScope.launch {
+            try {
+                setImageButtonsEnabled(false)
+                toast("Đang tải ảnh đã kiểm định lên...")
+                val bytes = withContext(Dispatchers.Default) {
+                    BitmapDecodeHelper.compressToJpegBytes(scanResult.workingBitmap, quality = 88)
+                }
+                val body = bytes.toRequestBody("image/jpeg".toMediaTypeOrNull())
+                val part = MultipartBody.Part.createFormData("image", "room.jpg", body)
+                val result = api.uploadImage(part, hash = scanResult.dHash)
+                val url = result.data?.get("url")
+                if (result.success && url != null) {
+                    uploadedImageHashes.add(scanResult.dHash)
+                    addImageUrl(url)
+                    toast(if (scanResult.hasFaceBlurApplied) "Đã tải ảnh (đã làm mờ khuôn mặt)." else "Đã kiểm định và thêm ảnh.")
+                } else {
+                    toast(result.message.ifBlank { "Tải ảnh lên thất bại." })
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(e.apiMessage() ?: "Tải ảnh lên thất bại. Kiểm tra kết nối tới server.")
+            } finally {
+                if (!scanResult.workingBitmap.isRecycled) scanResult.workingBitmap.recycle()
+                setImageButtonsEnabled(true)
+            }
+        }
     }
 
     private fun addImageUrl(url: String) {
@@ -157,7 +246,8 @@ class RoomFormActivity : AppCompatActivity() {
             value(R.id.waterPrice).toLongOrNull()?.coerceAtLeast(0) ?: 15000,
             value(R.id.internetFee).toLongOrNull()?.coerceAtLeast(0) ?: 0,
             statusCodes[findViewById<Spinner>(R.id.status).selectedItemPosition],
-            value(R.id.images).lines().map { it.trim() }.filter { it.isNotBlank() }, amenityIds, latitude, longitude
+            value(R.id.images).lines().map { it.trim() }.filter { it.isNotBlank() }, amenityIds, latitude, longitude,
+            uploadedImageHashes.takeIf { it.isNotEmpty() }
         )
         val saveButton = findViewById<Button>(R.id.save)
         if (!saveButton.isEnabled) return

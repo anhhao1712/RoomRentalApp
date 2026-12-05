@@ -21,7 +21,17 @@ data class RoomUpsertRequest(
     val title: String, val description: String?, val address: String, val ward: String?, val district: String?, val city: String,
     val price: Long, val area: Double, val maxTenants: Int, val deposit: Long, val electricityPrice: Long, val waterPrice: Long, val internetFee: Long,
     val status: String, val imageUrls: List<String>, val amenityIds: List<Long>,
-    val latitude: Double? = null, val longitude: Double? = null
+    val latitude: Double? = null, val longitude: Double? = null,
+    val imageHashes: List<String>? = null
+)
+data class ImageHashCheckResponse(
+    val duplicate: Boolean = false,
+    val distance: Int? = null,
+    val similarity: Int? = null,
+    val isSameOwner: Boolean = false,
+    val roomId: Long? = null,
+    val roomTitle: String? = null,
+    val ownerName: String? = null
 )
 data class RentalRequestCreate(val message: String?, val viewingTime: String?, val phone: String)
 data class RentalRequest(

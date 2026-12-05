@@ -21,6 +21,10 @@ const {
   parseAmenityIds,
   matchesAmenities
 } = require('./search-helpers');
+const {
+  normalizeDHash,
+  findDuplicateImageHash
+} = require('./image-hash');
 
 const app = express();
 const port = Number(process.env.PORT || 8080);
@@ -813,6 +817,54 @@ app.get('/api/badges', async (req, res) => {
   } catch (error) { return fail(res, error.message, 500); }
 });
 
+async function linkImageHashesToRoom(roomId, roomTitle, ownerId, imageUrls = [], imageHashes = []) {
+  try {
+    const urls = Array.isArray(imageUrls) ? imageUrls : [];
+    const hashes = Array.isArray(imageHashes) ? imageHashes : [];
+    if (urls.length === 0 && hashes.length === 0) return;
+    const snap = await db.collection('imageHashes').where('ownerId', '==', ownerId).get();
+    const urlSet = new Set(urls);
+    const hashSet = new Set(hashes);
+    const matchedDocs = snap.docs.filter((doc) => {
+      const data = doc.data();
+      return (data.url && urlSet.has(data.url)) || (data.hash && hashSet.has(data.hash));
+    });
+    if (matchedDocs.length === 0) return;
+    const batch = db.batch();
+    matchedDocs.forEach((doc) => batch.update(doc.ref, { roomId, roomTitle, updatedAt: now() }));
+    await batch.commit();
+  } catch (err) {
+    console.error('Gắn metadata hash ảnh thất bại:', err.message);
+  }
+}
+
+app.get('/api/uploads/check-hash', requireRole('LANDLORD', 'ADMIN'), async (req, res) => {
+  try {
+    const hash = normalizeDHash(req.query.hash);
+    if (!hash) return fail(res, 'Mã hash ảnh (dHash 16 ký tự hex) không hợp lệ.');
+    const ignoreRoomId = req.query.roomId != null && req.query.roomId !== '' ? Number(req.query.roomId) : null;
+    const snap = await db.collection('imageHashes').get();
+    const records = snap.docs.map((doc) => doc.data());
+    const match = findDuplicateImageHash(hash, records, {
+      ignoreRoomId: Number.isFinite(ignoreRoomId) && ignoreRoomId > 0 ? ignoreRoomId : null,
+      currentOwnerId: req.user.id
+    });
+    if (!match.duplicate) {
+      return ok(res, 'Ảnh chưa từng xuất hiện trên hệ thống.', { duplicate: false });
+    }
+    const owner = match.ownerId != null ? await getUser(match.ownerId) : null;
+    return ok(res, 'Phát hiện ảnh trùng lặp trên hệ thống.', {
+      duplicate: true,
+      distance: match.distance,
+      similarity: match.similarity,
+      isSameOwner: match.isSameOwner,
+      roomId: match.roomId,
+      roomTitle: match.roomTitle,
+      ownerName: owner?.fullName || null
+    });
+  } catch (error) { return fail(res, error.message, 500); }
+});
+
 app.post('/api/uploads/image', upload.single('image'), async (req, res) => {
   try {
     const isAvatar = req.query.type === 'avatar';
@@ -821,12 +873,26 @@ app.post('/api/uploads/image', upload.single('image'), async (req, res) => {
     if (!req.file) return fail(res, 'Vui lòng chọn một ảnh để tải lên.');
     if (!req.file.mimetype?.startsWith('image/')) return fail(res, 'File phải là ảnh (jpg, png, ...).');
     const url = await uploadImageBuffer(req.file.buffer, req.file.mimetype, `${isAvatar ? 'avatars' : 'rooms'}/${req.user.id}`);
-    return ok(res, 'Đã tải ảnh lên.', { url }, 201);
+    const imageHash = !isAvatar ? normalizeDHash(req.query.hash || req.body?.hash) : null;
+    if (imageHash) {
+      const hashId = numberId();
+      await db.collection('imageHashes').doc(String(hashId)).set({
+        id: hashId,
+        hash: imageHash,
+        url,
+        ownerId: req.user.id,
+        roomId: null,
+        roomTitle: null,
+        createdAt: now(),
+        updatedAt: now()
+      });
+    }
+    return ok(res, 'Đã tải ảnh lên.', imageHash ? { url, hash: imageHash } : { url }, 201);
   } catch (error) { return fail(res, error.message, 500); }
 });
 app.get('/api/owner/rooms', requireRole('LANDLORD', 'ADMIN'), async (req, res) => { try { let rooms = (await db.collection('rooms').get()).docs.map((doc) => doc.data()).filter((room) => !room.deletedAt); if (req.user.role !== 'ADMIN') rooms = rooms.filter((room) => room.ownerId === req.user.id); const ownerCache = await loadUsersMap(rooms.map((room) => room.ownerId)); return ok(res, '', await Promise.all(rooms.map((room) => roomDto(room, req.user.id, ownerCache)))); } catch (error) { return fail(res, error.message, 500); } });
-app.post('/api/rooms', requireRole('LANDLORD', 'ADMIN'), async (req, res) => { try { const id = numberId(); const room = { id, ...roomPayload(req.body, req.user.id), createdAt: now(), deletedAt: null }; await db.collection('rooms').doc(String(id)).set(room); return ok(res, 'Đăng phòng thành công.', { id }, 201); } catch (error) { return fail(res, error.message); } });
-app.put('/api/rooms/:id', requireRole('LANDLORD', 'ADMIN'), async (req, res) => { try { const room = await roomById(req.params.id); if (!room) return fail(res, 'Không tìm thấy phòng.', 404); if (req.user.role !== 'ADMIN' && room.ownerId !== req.user.id) return fail(res, 'Không có quyền sửa phòng này.', 403); await db.collection('rooms').doc(String(room.id)).update(roomPayload(req.body, room.ownerId)); return ok(res, 'Đã cập nhật phòng.', true); } catch (error) { return fail(res, error.message); } });
+app.post('/api/rooms', requireRole('LANDLORD', 'ADMIN'), async (req, res) => { try { const id = numberId(); const room = { id, ...roomPayload(req.body, req.user.id), createdAt: now(), deletedAt: null }; await db.collection('rooms').doc(String(id)).set(room); await linkImageHashesToRoom(id, room.title, req.user.id, room.images, room.imageHashes); return ok(res, 'Đăng phòng thành công.', { id }, 201); } catch (error) { return fail(res, error.message); } });
+app.put('/api/rooms/:id', requireRole('LANDLORD', 'ADMIN'), async (req, res) => { try { const room = await roomById(req.params.id); if (!room) return fail(res, 'Không tìm thấy phòng.', 404); if (req.user.role !== 'ADMIN' && room.ownerId !== req.user.id) return fail(res, 'Không có quyền sửa phòng này.', 403); const payload = roomPayload(req.body, room.ownerId); await db.collection('rooms').doc(String(room.id)).update(payload); await linkImageHashesToRoom(room.id, payload.title, room.ownerId, payload.images, payload.imageHashes); return ok(res, 'Đã cập nhật phòng.', true); } catch (error) { return fail(res, error.message); } });
 app.patch('/api/rooms/:id/status', requireRole('LANDLORD', 'ADMIN'), async (req, res) => { try { const room = await roomById(req.params.id); if (!room) return fail(res, 'Không tìm thấy phòng.', 404); if (req.user.role !== 'ADMIN' && room.ownerId !== req.user.id) return fail(res, 'Không có quyền thay đổi trạng thái.', 403); if (!ROOM_STATUSES.includes(req.body.status)) return fail(res, 'Trạng thái không hợp lệ.'); await db.collection('rooms').doc(String(room.id)).update({ status: req.body.status, updatedAt: now() }); return ok(res, 'Đã cập nhật trạng thái.', true); } catch (error) { return fail(res, error.message); } });
 app.delete('/api/rooms/:id', requireRole('LANDLORD', 'ADMIN'), async (req, res) => { try { const room = await roomById(req.params.id); if (!room) return fail(res, 'Không tìm thấy phòng.', 404); if (req.user.role !== 'ADMIN' && room.ownerId !== req.user.id) return fail(res, 'Không có quyền xóa phòng này.', 403); await db.collection('rooms').doc(String(room.id)).update({ status: 'HIDDEN', deletedAt: now(), updatedAt: now() }); return ok(res, 'Đã ẩn tin đăng.', true); } catch (error) { return fail(res, error.message); } });
 app.get('/api/dashboard', async (req, res) => {
