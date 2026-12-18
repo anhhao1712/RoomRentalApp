@@ -78,6 +78,45 @@ data class AppNotification(
     val id: Long, val userId: Long, val type: String, val title: String, val body: String,
     val roomId: Long? = null, val requestId: Long? = null,
     val actorId: Long? = null, val actorName: String? = null, val actorAvatarUrl: String? = null,
-    val isRead: Boolean = false, val createdAt: String? = null
+    val isRead: Boolean = false, val createdAt: String? = null,
+    val matchScore: Int? = null, val matchReasons: List<String> = emptyList(),
+    val roomImage: String? = null, val roomPrice: Long? = null,
+    val roomDistrict: String? = null, val triggerReason: String? = null
+)
+data class LearnedPreferences(
+    val topDistricts: List<String> = emptyList(),
+    val avgPrice: Long? = null,
+    val minSuggestedPrice: Long? = null,
+    val maxSuggestedPrice: Long? = null,
+    val topAmenityIds: List<Long> = emptyList(),
+    val sampleCount: Int = 0,
+    val summaryText: String? = null,
+    val updatedAt: String? = null
+)
+data class AlertSettings(
+    val enabled: Boolean = true,
+    val minMatchScore: Int = 75,
+    val customDistrict: String? = null,
+    val customMinPrice: Long? = null,
+    val customMaxPrice: Long? = null,
+    val customAmenities: List<Long> = emptyList(),
+    val hasFcmToken: Boolean = false,
+    val learnedPreferences: LearnedPreferences = LearnedPreferences(),
+    val todayMatchCount: Int = 0,
+    val dailyLimit: Int = 5
+)
+data class AlertSettingsUpdateRequest(
+    val enabled: Boolean? = null,
+    val minMatchScore: Int? = null,
+    val customDistrict: String? = null,
+    val customMinPrice: Long? = null,
+    val customMaxPrice: Long? = null,
+    val customAmenities: List<Long>? = null,
+    val fcmToken: String? = null
+)
+data class MatchScanResponse(
+    val scannedCount: Int = 0,
+    val createdCount: Int = 0,
+    val notifications: List<AppNotification> = emptyList()
 )
 data class BadgeCounts(val unreadMessages: Int = 0, val unreadNotifications: Int = 0, val pendingRequests: Int = 0)

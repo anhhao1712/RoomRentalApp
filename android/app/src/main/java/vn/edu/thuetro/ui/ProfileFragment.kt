@@ -24,6 +24,8 @@ import vn.edu.thuetro.R
 import vn.edu.thuetro.data.ApiClient
 import vn.edu.thuetro.data.ChangeRoleRequest
 import vn.edu.thuetro.data.Dashboard
+import vn.edu.thuetro.data.FcmTokenManager
+import vn.edu.thuetro.data.RoomMatchWorker
 import vn.edu.thuetro.data.SessionManager
 import vn.edu.thuetro.data.UpdateProfileRequest
 import vn.edu.thuetro.data.User
@@ -52,9 +54,14 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         view.findViewById<View>(R.id.rowAddRoom).setOnClickListener {
             startActivity(Intent(requireContext(), RoomFormActivity::class.java))
         }
+        view.findViewById<View>(R.id.rowAlertSettings).setOnClickListener {
+            startActivity(Intent(requireContext(), AlertSettingsActivity::class.java))
+        }
         view.findViewById<View>(R.id.saveProfile).setOnClickListener { save() }
         view.findViewById<View>(R.id.changeRole).setOnClickListener { changeRole() }
         view.findViewById<View>(R.id.logout).setOnClickListener {
+            RoomMatchWorker.cancelAll(requireContext())
+            FcmTokenManager.clearTokenBestEffort(requireContext())
             SessionManager(requireContext()).clear()
             startActivity(Intent(requireContext(), AuthActivity::class.java))
             requireActivity().finish()
