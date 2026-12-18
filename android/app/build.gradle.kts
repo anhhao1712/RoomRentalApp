@@ -73,5 +73,11 @@ dependencies {
     implementation(libs.retrofit.gson)
     implementation(libs.okhttp.logging)
     implementation(libs.coil)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.firebase.messaging)
     implementation("org.maplibre.gl:android-sdk:11.11.0")
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

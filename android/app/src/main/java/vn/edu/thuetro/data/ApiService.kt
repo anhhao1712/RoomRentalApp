@@ -13,6 +13,8 @@ interface ApiService {
     @GET("api/rooms/{id}") suspend fun room(@Path("id") id: Long): ApiResponse<Room>
     @GET("api/amenities") suspend fun amenities(): ApiResponse<List<Amenity>>
     @GET("api/me") suspend fun me(): ApiResponse<User>
+    @GET("api/me/alert-settings") suspend fun alertSettings(): ApiResponse<AlertSettings>
+    @PUT("api/me/alert-settings") suspend fun updateAlertSettings(@Body body: AlertSettingsUpdateRequest): ApiResponse<AlertSettings>
     @PUT("api/me") suspend fun updateProfile(@Body body: UpdateProfileRequest): ApiResponse<Any>
     @PATCH("api/me/role") suspend fun changeRole(@Body body: ChangeRoleRequest): ApiResponse<Any>
     @GET("api/favorites") suspend fun favorites(): ApiResponse<List<Room>>
@@ -40,6 +42,8 @@ interface ApiService {
     @PATCH("api/conversations/{id}/block") suspend fun blockConversation(@Path("id") id: String, @Body body: BlockConversationRequest): ApiResponse<Map<String, Boolean>>
 
     @GET("api/notifications") suspend fun notifications(): ApiResponse<List<AppNotification>>
+    @GET("api/notifications/matches") suspend fun matchNotifications(@Query("since") since: String? = null): ApiResponse<List<AppNotification>>
+    @POST("api/notifications/matches/scan") suspend fun scanRoomMatches(): ApiResponse<MatchScanResponse>
     @PATCH("api/notifications/{id}/read") suspend fun markNotificationRead(@Path("id") id: Long): ApiResponse<Any>
     @PATCH("api/notifications/read-all") suspend fun markAllNotificationsRead(): ApiResponse<Any>
     @GET("api/badges") suspend fun badges(): ApiResponse<BadgeCounts>
