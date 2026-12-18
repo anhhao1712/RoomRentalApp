@@ -9,9 +9,16 @@ interface ApiService {
     @POST("api/auth/register") suspend fun register(@Body body: RegisterRequest): ApiResponse<AuthResponse>
     @POST("api/auth/forgot-password") suspend fun forgotPassword(@Body body: ForgotPasswordRequest): ApiResponse<Any>
     @POST("api/auth/reset-password") suspend fun resetPassword(@Body body: ResetPasswordRequest): ApiResponse<Any>
-    @GET("api/rooms") suspend fun rooms(@Query("q") q: String? = null, @Query("district") district: String? = null, @Query("minPrice") minPrice: Long? = null, @Query("maxPrice") maxPrice: Long? = null, @Query("sort") sort: String? = null, @Query("amenities") amenities: String? = null): ApiResponse<List<Room>>
+    @GET("api/rooms") suspend fun rooms(@Query("q") q: String? = null, @Query("district") district: String? = null, @Query("minPrice") minPrice: Long? = null, @Query("maxPrice") maxPrice: Long? = null, @Query("sort") sort: String? = null, @Query("amenities") amenities: String? = null, @Query("nearby") nearby: String? = null, @Query("nearbyRadius") nearbyRadius: Int? = null, @Query("aroundLat") aroundLat: Double? = null, @Query("aroundLng") aroundLng: Double? = null, @Query("aroundRadius") aroundRadius: Int? = null): ApiResponse<List<Room>>
     @GET("api/rooms/{id}") suspend fun room(@Path("id") id: Long): ApiResponse<Room>
     @GET("api/amenities") suspend fun amenities(): ApiResponse<List<Amenity>>
+    @GET("api/rooms/recommended") suspend fun recommendedRooms(@Query("limit") limit: Int? = null): ApiResponse<List<Room>>
+    @POST("api/rooms/{id}/view") suspend fun countView(@Path("id") id: Long): ApiResponse<ViewCountResponse>
+    @GET("api/rooms/{id}/reviews") suspend fun roomReviews(@Path("id") id: Long, @Query("star") star: String? = null, @Query("hasImages") hasImages: Boolean? = null): ApiResponse<ReviewsResponse>
+    @POST("api/rooms/{id}/reviews") suspend fun createReview(@Path("id") id: Long, @Body body: CreateReviewRequest): ApiResponse<CreateReviewResponse>
+    @GET("api/review-tags") suspend fun reviewTags(): ApiResponse<ReviewTags>
+    @GET("api/nearby-categories") suspend fun nearbyCategories(): ApiResponse<List<NearbyCategory>>
+    @POST("api/rooms/{id}/nearby/refresh") suspend fun refreshNearby(@Path("id") id: Long): ApiResponse<NearbyInfo>
     @GET("api/me") suspend fun me(): ApiResponse<User>
     @PUT("api/me") suspend fun updateProfile(@Body body: UpdateProfileRequest): ApiResponse<Any>
     @PATCH("api/me/role") suspend fun changeRole(@Body body: ChangeRoleRequest): ApiResponse<Any>

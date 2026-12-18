@@ -35,6 +35,7 @@ import java.util.TimeZone
 class RoomDetailActivity : AppCompatActivity() {
     private val id by lazy { intent.getLongExtra("room_id", -1L) }
     private var room: Room? = null
+    private var viewCounted = false
     private var currentImages: List<String> = emptyList()
     private lateinit var imagePager: ViewPager2
     private lateinit var imageCounter: TextView
@@ -77,6 +78,10 @@ class RoomDetailActivity : AppCompatActivity() {
             }
             room = data
             bind(data)
+            if (!viewCounted) {
+                viewCounted = true
+                countView()
+            }
         } catch (_: Exception) {
             toast("Không tải được chi tiết phòng.")
         }
@@ -121,6 +126,7 @@ class RoomDetailActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.landlordRoleBadge).setRoleBadge(r.landlordRole ?: "LANDLORD")
         findViewById<TextView>(R.id.landlordPhone).text = r.landlordPhone?.let { "SĐT: $it" } ?: "Chưa cập nhật số điện thoại"
         findViewById<View>(R.id.landlordCard).setOnClickListener { openUserProfile(r.landlordId) }
+        bindReviewsAndNearby(r, isOwner)
 
         val favoriteButton = findViewById<ImageButton>(R.id.favoriteButton)
         val chatButton = findViewById<Button>(R.id.chatButton)
@@ -173,6 +179,54 @@ class RoomDetailActivity : AppCompatActivity() {
         viewLocation.setOnClickListener {
             if (validCoordinates) {
                 startActivity(Intent(this, MapActivity::class.java).putExtra("room_id", r.id))
+            }
+        }
+    }
+
+    /** Ghi nhận một lượt xem (server tự bỏ qua chủ phòng và lượt xem lặp lại trong 30 phút). */
+    private fun countView() = lifecycleScope.launch {
+        try {
+            ApiClient.service(this@RoomDetailActivity).countView(id)
+        } catch (_: Exception) {
+            // Không ảnh hưởng việc xem phòng
+        }
+    }
+
+    private fun bindReviewsAndNearby(r: Room, isOwner: Boolean) {
+        findViewById<TextView>(R.id.reviewHeadline).text =
+            if (r.ratingCount > 0) "★ ${vi1(r.ratingAvg)} / 5" else "Chưa có đánh giá"
+        findViewById<TextView>(R.id.reviewMeta).text = "${r.ratingCount} đánh giá • ${r.viewCount} lượt xem • ${r.favoriteCount} lượt lưu"
+        findViewById<TextView>(R.id.landlordRatingText).text =
+            if (r.landlordRatingCount > 0) "Chủ trọ: ★ ${vi1(r.landlordRatingAvg)} (${r.landlordRatingCount} đánh giá)" else "Chủ trọ: chưa có đánh giá"
+        findViewById<View>(R.id.btnAllReviews).setOnClickListener {
+            startActivity(
+                Intent(this, ReviewsActivity::class.java)
+                    .putExtra("room_id", r.id)
+                    .putExtra("room_title", r.title)
+            )
+        }
+
+        val hasCoordinates = r.latitude != null && r.longitude != null
+        findViewById<View>(R.id.nearbyCard).visibility = if (hasCoordinates) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.nearbyList).text = nearbySummaryText(r.nearby)
+        val refresh = findViewById<Button>(R.id.btnRefreshNearby)
+        refresh.visibility = if (isOwner && hasCoordinates) View.VISIBLE else View.GONE
+        refresh.setOnClickListener { refreshNearby(refresh) }
+    }
+
+    private fun refreshNearby(button: Button) {
+        button.isEnabled = false
+        button.text = "Đang cập nhật..."
+        lifecycleScope.launch {
+            try {
+                val response = ApiClient.service(this@RoomDetailActivity).refreshNearby(id)
+                toast(response.message.ifBlank { "Đã cập nhật tiện ích xung quanh." })
+                if (response.success) load()
+            } catch (e: Exception) {
+                toast(e.friendlyErrorMessage("Chưa cập nhật được tiện ích xung quanh."))
+            } finally {
+                button.isEnabled = true
+                button.text = "Cập nhật lại tiện ích"
             }
         }
     }

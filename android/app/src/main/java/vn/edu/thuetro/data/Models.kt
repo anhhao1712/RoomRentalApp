@@ -15,8 +15,31 @@ data class Room(
     val price: Long, val area: Double, val maxTenants: Int, val deposit: Long, val electricityPrice: Long, val waterPrice: Long, val internetFee: Long,
     val status: String, val images: List<String>, val amenities: List<Amenity>, val isFavorite: Boolean, val createdAt: String?,
     val latitude: Double? = null, val longitude: Double? = null,
-    val landlordAvatarUrl: String? = null, val landlordUsername: String? = null, val landlordRole: String? = null
+    val landlordAvatarUrl: String? = null, val landlordUsername: String? = null, val landlordRole: String? = null,
+    val ratingAvg: Double = 0.0, val ratingCount: Int = 0, val bayesianScore: Double = 0.0,
+    val viewCount: Int = 0, val favoriteCount: Int = 0,
+    val landlordRatingAvg: Double = 0.0, val landlordRatingCount: Int = 0,
+    val nearby: NearbyInfo? = null, val distanceM: Int? = null,
+    val matchScore: Int? = null, val matchReasons: List<String>? = null, val personalized: Boolean? = null
 )
+data class NearbyPlace(val name: String?, val distanceM: Int, val latitude: Double, val longitude: Double)
+data class NearbyCategoryData(val count: Int, val nearestM: Int?, val places: List<NearbyPlace>? = null)
+data class NearbyInfo(val radius: Int, val updatedAt: String?, val source: String?, val categories: Map<String, NearbyCategoryData>)
+data class NearbyCategory(val id: String, val name: String)
+data class ReviewSummary(val avg: Double, val count: Int, val bayesian: Double, val breakdown: Map<String, Int>)
+data class Review(
+    val id: Long, val roomId: Long, val roomTitle: String?, val reviewerId: Long, val reviewerName: String, val reviewerAvatarUrl: String?,
+    val roomRating: Int, val landlordRating: Int, val comment: String?, val roomTags: List<String>?, val landlordTags: List<String>?,
+    val images: List<String>?, val isVerifiedVisit: Boolean, val createdAt: String?
+)
+data class ReviewsResponse(val summary: ReviewSummary, val canReview: Boolean, val reviewBlockReason: String?, val hasReviewed: Boolean, val reviews: List<Review>)
+data class ReviewTags(val room: List<String>, val landlord: List<String>)
+data class CreateReviewRequest(
+    val roomRating: Int, val landlordRating: Int, val comment: String?,
+    val roomTags: List<String>, val landlordTags: List<String>, val images: List<String>
+)
+data class CreateReviewResponse(val id: Long, val summary: ReviewSummary)
+data class ViewCountResponse(val counted: Boolean, val viewCount: Int)
 data class RoomUpsertRequest(
     val title: String, val description: String?, val address: String, val ward: String?, val district: String?, val city: String,
     val price: Long, val area: Double, val maxTenants: Int, val deposit: Long, val electricityPrice: Long, val waterPrice: Long, val internetFee: Long,

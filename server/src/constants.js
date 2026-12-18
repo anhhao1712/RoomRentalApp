@@ -19,4 +19,13 @@ const AREAS = [
   { city: 'Long An', district: 'Bến Lức' }
 ];
 
-module.exports = { AMENITIES, ROOM_STATUSES, REQUEST_STATUSES, AREAS };
+// Tiện ích XUNG QUANH phòng (khác với AMENITIES là tiện ích BÊN TRONG phòng).
+const NEARBY_CATEGORIES = [
+  { id: 'school', name: 'Trường học' },
+  { id: 'market', name: 'Chợ / Siêu thị' },
+  { id: 'health', name: 'Bệnh viện / Nhà thuốc' },
+  { id: 'bus', name: 'Trạm xe buýt' },
+  { id: 'park', name: 'Công viên' }
+];
+
+module.exports = { AMENITIES, ROOM_STATUSES, REQUEST_STATUSES, AREAS, NEARBY_CATEGORIES };
