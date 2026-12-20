@@ -18,7 +18,6 @@
         <activity android:name=".ui.UserProfileActivity" />
         <activity android:name=".ui.ChatActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.NotificationsActivity" />
-        <activity android:name=".ui.AlertSettingsActivity" />
         <activity android:name=".ui.RequestsActivity" />
         <activity android:name=".ui.ManageRoomsActivity" />
         <activity android:name=".ui.MainActivity" />

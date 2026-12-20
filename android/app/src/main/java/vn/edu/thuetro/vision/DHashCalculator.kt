@@ -73,7 +73,7 @@ object DHashCalculator {
                 name = "Kiểm tra ảnh trùng (dHash)",
                 status = CheckStatus.REJECT,
                 scoreLabel = "Trùng $sim%",
-                detail = "Ảnh này trùng với ảnh bạn vừa thêm trong tin đăng (khoảng cách Hamming = $minLocalDistance). Hãy chọn góc chụp khác."
+                detail = "Ảnh này trùng với một ảnh bạn đã thêm. Vui lòng chọn góc chụp khác."
             )
         }
 
@@ -93,7 +93,7 @@ object DHashCalculator {
                     name = "Kiểm tra ảnh trùng (dHash)",
                     status = CheckStatus.REJECT,
                     scoreLabel = "Trùng $sim% hệ thống",
-                    detail = "Ảnh trùng $sim% với tin$roomRef của $ownerRef. Hệ thống từ chối ảnh sao chép để chống tin ảo."
+                    detail = "Ảnh này trùng với ảnh đã đăng trước đó trên hệ thống. Vui lòng dùng ảnh chụp mới thực tế."
                 )
             }
             return QualityCheckItem(

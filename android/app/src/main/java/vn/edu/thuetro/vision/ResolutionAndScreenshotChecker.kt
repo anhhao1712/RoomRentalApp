@@ -26,7 +26,7 @@ object ResolutionAndScreenshotChecker {
                 name = "Độ phân giải & Khung hình",
                 status = CheckStatus.REJECT,
                 scoreLabel = sizeLabel,
-                detail = "Ảnh quá nhỏ (cạnh ngắn < ${MIN_SHORT_SIDE_PX}px), dễ vỡ nét khi người thuê phóng to."
+                detail = "Ảnh có độ phân giải quá thấp, dễ bị vỡ nét. Vui lòng chọn ảnh rõ hơn."
             )
         }
 

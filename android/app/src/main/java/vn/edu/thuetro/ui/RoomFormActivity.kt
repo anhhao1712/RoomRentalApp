@@ -1,12 +1,17 @@
 package vn.edu.thuetro.ui
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
@@ -24,8 +29,8 @@ import retrofit2.HttpException
 import vn.edu.thuetro.R
 import vn.edu.thuetro.data.*
 import vn.edu.thuetro.vision.BitmapDecodeHelper
+import vn.edu.thuetro.vision.CheckStatus
 import vn.edu.thuetro.vision.ImageQualityScanner
-import vn.edu.thuetro.vision.ImageScanResult
 import java.io.File
 import java.io.IOException
 
@@ -38,16 +43,17 @@ class RoomFormActivity : AppCompatActivity() {
     private val uploadedImageHashes = mutableListOf<String>()
     private var pendingCameraUri: Uri? = null
     private var lastSourceWasCamera = false
+    private var loadingDialog: AlertDialog? = null
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         lastSourceWasCamera = false
-        uri?.let { scanAndReviewImage(it) }
+        uri?.let { processAndUploadImage(it) }
     }
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
         val uri = pendingCameraUri
         pendingCameraUri = null
         if (captured && uri != null) {
             lastSourceWasCamera = true
-            scanAndReviewImage(uri)
+            processAndUploadImage(uri)
         }
     }
     private var latitude: Double? = null
@@ -100,12 +106,64 @@ class RoomFormActivity : AppCompatActivity() {
         findViewById<Button>(R.id.captureImage).isEnabled = enabled
     }
 
-    private fun scanAndReviewImage(uri: Uri) {
+    private fun showSpinnerDialog() {
+        dismissSpinnerDialog()
+        val density = resources.displayMetrics.density
+        val pad = (22 * density).toInt()
+        val container = FrameLayout(this).apply {
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = 16 * density
+            }
+            addView(
+                ProgressBar(this@RoomFormActivity).apply { isIndeterminate = true },
+                FrameLayout.LayoutParams(
+                    (40 * density).toInt(),
+                    (40 * density).toInt(),
+                    Gravity.CENTER
+                )
+            )
+        }
+        loadingDialog = AlertDialog.Builder(this)
+            .setView(container)
+            .setCancelable(false)
+            .create()
+            .also { dialog ->
+                dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                dialog.show()
+                val size = (96 * density).toInt()
+                dialog.window?.setLayout(size, size)
+            }
+    }
+
+    private fun dismissSpinnerDialog() {
+        loadingDialog?.let {
+            if (it.isShowing) it.dismiss()
+        }
+        loadingDialog = null
+    }
+
+    private fun showImageErrorDialog(title: String, message: String) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("Chọn ảnh khác") { _, _ ->
+                if (lastSourceWasCamera) launchCameraCapture() else pickImage.launch("image/*")
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun processAndUploadImage(uri: Uri) {
         lifecycleScope.launch {
+            var workingBitmapToRecycle: android.graphics.Bitmap? = null
             try {
                 setImageButtonsEnabled(false)
-                toast("Đang quét kiểm định ảnh AI (6 tầng)...")
-                val result = ImageQualityScanner.scan(
+                showSpinnerDialog()
+
+                val initialResult = ImageQualityScanner.scan(
                     context = this@RoomFormActivity,
                     uri = uri,
                     localExistingHashes = uploadedImageHashes,
@@ -115,58 +173,75 @@ class RoomFormActivity : AppCompatActivity() {
                         }.getOrNull()
                     }
                 )
-                if (result == null) {
-                    toast("Không đọc được ảnh đã chọn.")
+                if (initialResult == null) {
+                    dismissSpinnerDialog()
+                    showImageErrorDialog("Không thể tải ảnh", "Không đọc được ảnh đã chọn. Vui lòng thử ảnh khác.")
                     return@launch
                 }
-                ImageScanResultDialog.show(
-                    context = this@RoomFormActivity,
-                    scope = lifecycleScope,
-                    initialResult = result,
-                    onConfirmUpload = { approved -> uploadApprovedImage(approved) },
-                    onChooseAnother = {
-                        if (lastSourceWasCamera) launchCameraCapture() else pickImage.launch("image/*")
+
+                workingBitmapToRecycle = initialResult.workingBitmap
+                val blockingReasons = initialResult.checks
+                    .filter { it.status == CheckStatus.REJECT }
+                    .map { it.detail.trim() }
+                    .filter { it.isNotEmpty() }
+
+                if (blockingReasons.isNotEmpty()) {
+                    dismissSpinnerDialog()
+                    val message = if (blockingReasons.size == 1) {
+                        blockingReasons.first()
+                    } else {
+                        blockingReasons.joinToString("\n") { "• $it" }
                     }
-                )
+                    showImageErrorDialog("Ảnh không hợp lệ", message)
+                    return@launch
+                }
+
+                val finalResult = if (initialResult.faceBoxes.isNotEmpty()) {
+                    val blurred = ImageQualityScanner.applyFaceBlur(initialResult)
+                    if (blurred.workingBitmap !== initialResult.workingBitmap && !initialResult.workingBitmap.isRecycled) {
+                        initialResult.workingBitmap.recycle()
+                    }
+                    workingBitmapToRecycle = blurred.workingBitmap
+                    blurred
+                } else {
+                    initialResult
+                }
+
+                val bytes = withContext(Dispatchers.Default) {
+                    BitmapDecodeHelper.compressToJpegBytes(finalResult.workingBitmap, quality = 88)
+                }
+                val body = bytes.toRequestBody("image/jpeg".toMediaTypeOrNull())
+                val part = MultipartBody.Part.createFormData("image", "room.jpg", body)
+                val response = api.uploadImage(part, hash = finalResult.dHash)
+                val url = response.data?.get("url")
+                dismissSpinnerDialog()
+
+                if (response.success && url != null) {
+                    uploadedImageHashes.add(finalResult.dHash)
+                    addImageUrl(url)
+                } else {
+                    showImageErrorDialog("Tải ảnh lên thất bại", response.message.ifBlank { "Không thể tải ảnh lên. Vui lòng thử lại." })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e("RoomForm", "Image scan failed", e)
-                toast("Không thể phân tích ảnh. Vui lòng thử ảnh khác.")
+                Log.e("RoomForm", "Image process/upload failed", e)
+                dismissSpinnerDialog()
+                showImageErrorDialog(
+                    "Không thể tải ảnh",
+                    e.apiMessage() ?: "Không thể xử lý hoặc tải ảnh lên. Vui lòng kiểm tra kết nối và thử lại."
+                )
             } finally {
+                workingBitmapToRecycle?.let { if (!it.isRecycled) it.recycle() }
+                dismissSpinnerDialog()
                 setImageButtonsEnabled(true)
             }
         }
     }
 
-    private fun uploadApprovedImage(scanResult: ImageScanResult) {
-        lifecycleScope.launch {
-            try {
-                setImageButtonsEnabled(false)
-                toast("Đang tải ảnh đã kiểm định lên...")
-                val bytes = withContext(Dispatchers.Default) {
-                    BitmapDecodeHelper.compressToJpegBytes(scanResult.workingBitmap, quality = 88)
-                }
-                val body = bytes.toRequestBody("image/jpeg".toMediaTypeOrNull())
-                val part = MultipartBody.Part.createFormData("image", "room.jpg", body)
-                val result = api.uploadImage(part, hash = scanResult.dHash)
-                val url = result.data?.get("url")
-                if (result.success && url != null) {
-                    uploadedImageHashes.add(scanResult.dHash)
-                    addImageUrl(url)
-                    toast(if (scanResult.hasFaceBlurApplied) "Đã tải ảnh (đã làm mờ khuôn mặt)." else "Đã kiểm định và thêm ảnh.")
-                } else {
-                    toast(result.message.ifBlank { "Tải ảnh lên thất bại." })
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                toast(e.apiMessage() ?: "Tải ảnh lên thất bại. Kiểm tra kết nối tới server.")
-            } finally {
-                if (!scanResult.workingBitmap.isRecycled) scanResult.workingBitmap.recycle()
-                setImageButtonsEnabled(true)
-            }
-        }
+    override fun onDestroy() {
+        dismissSpinnerDialog()
+        super.onDestroy()
     }
 
     private fun addImageUrl(url: String) {

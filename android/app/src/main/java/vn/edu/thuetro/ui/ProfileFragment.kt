@@ -54,9 +54,6 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         view.findViewById<View>(R.id.rowAddRoom).setOnClickListener {
             startActivity(Intent(requireContext(), RoomFormActivity::class.java))
         }
-        view.findViewById<View>(R.id.rowAlertSettings).setOnClickListener {
-            startActivity(Intent(requireContext(), AlertSettingsActivity::class.java))
-        }
         view.findViewById<View>(R.id.saveProfile).setOnClickListener { save() }
         view.findViewById<View>(R.id.changeRole).setOnClickListener { changeRole() }
         view.findViewById<View>(R.id.logout).setOnClickListener {

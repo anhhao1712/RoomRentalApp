@@ -133,7 +133,7 @@ object MlKitVisionAnalyzer {
                         name = "Chữ rác & SĐT trên ảnh",
                         status = CheckStatus.REJECT,
                         scoreLabel = "Phát hiện vi phạm",
-                        detail = "Phát hiện chèn $reason lên ảnh phòng. Vui lòng dùng ảnh sạch để đảm bảo quy định đăng tin."
+                        detail = "Ảnh có chèn $reason. Vui lòng chọn ảnh sạch không chứa thông tin liên hệ hoặc quảng cáo."
                     )
                 }
                 textCoverage > 0.20 -> QualityCheckItem(
@@ -141,7 +141,7 @@ object MlKitVisionAnalyzer {
                     name = "Chữ rác & SĐT trên ảnh",
                     status = CheckStatus.REJECT,
                     scoreLabel = "Chữ chiếm $coveragePct%",
-                    detail = "Chữ chèn che phủ quá nhiều diện tích ảnh ($coveragePct% > 20%). Hãy chọn ảnh chụp thật không chèn chữ."
+                    detail = "Ảnh có quá nhiều chữ che phủ. Vui lòng chọn ảnh chụp thật của phòng."
                 )
                 textCoverage > 0.10 -> QualityCheckItem(
                     layer = 5,
@@ -205,7 +205,7 @@ object MlKitVisionAnalyzer {
                     name = "Chủ đề phòng & Quyền riêng tư",
                     status = CheckStatus.REJECT,
                     scoreLabel = "Sai chủ đề ($detected)",
-                    detail = "Ảnh không liên quan đến phòng trọ/nội thất (AI nhận diện: $detected). Vui lòng chọn ảnh thực tế của phòng."
+                    detail = "Ảnh không liên quan đến phòng trọ hoặc nội thất. Vui lòng chọn ảnh thực tế của phòng."
                 )
             }
             faceBoxes.isNotEmpty() -> {

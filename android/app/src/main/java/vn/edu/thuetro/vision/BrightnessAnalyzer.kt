@@ -76,21 +76,21 @@ object BrightnessAnalyzer {
                 name = "Ánh sáng & Tương phản",
                 status = CheckStatus.REJECT,
                 scoreLabel = "Quá tối (TB $meanInt/255)",
-                detail = "Ảnh thiếu sáng nghiêm trọng ($darkPct% vùng tối), không nhìn rõ không gian phòng. Hãy bật đèn hoặc chụp ban ngày."
+                detail = "Ảnh quá tối, không nhìn rõ không gian phòng. Hãy bật đèn hoặc chụp ban ngày."
             )
             m.overexposedRatio > 0.50 || m.meanBrightness > 232.0 -> QualityCheckItem(
                 layer = 3,
                 name = "Ánh sáng & Tương phản",
                 status = CheckStatus.REJECT,
                 scoreLabel = "Cháy sáng ($brightPct%)",
-                detail = "Ảnh bị lóa/cháy sáng quá mức, mất chi tiết phòng. Hãy tránh chụp ngược thẳng cửa sổ hoặc đèn."
+                detail = "Ảnh bị lóa hoặc cháy sáng quá mức, mất chi tiết phòng. Vui lòng chọn ảnh khác."
             )
             m.contrastStdDev < 20.0 -> QualityCheckItem(
                 layer = 3,
                 name = "Ánh sáng & Tương phản",
                 status = CheckStatus.REJECT,
                 scoreLabel = "Mờ đục (ĐLC $stdInt)",
-                detail = "Ảnh gần như đơn sắc hoặc bị che ống kính, không đủ độ tương phản."
+                detail = "Ảnh mờ đục hoặc bị che ống kính, không nhìn rõ phòng. Vui lòng chọn ảnh khác."
             )
             m.darkRatio > 0.45 || m.overexposedRatio > 0.32 || m.contrastStdDev < 30.0 -> QualityCheckItem(
                 layer = 3,

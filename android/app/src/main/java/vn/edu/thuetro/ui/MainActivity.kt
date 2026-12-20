@@ -109,6 +109,15 @@ class MainActivity : AppCompatActivity() {
             } else {
                 bellBadge.visibility = View.GONE
             }
+
+            // Lắng nghe thông báo phòng phù hợp chạy ngầm và tự đẩy lên thanh thông báo thiết bị
+            val freshMatches = runCatching {
+                ApiClient.service(this).matchNotifications().data.orEmpty()
+            }.getOrDefault(emptyList())
+                .filter { !NotificationHelper.isAlreadyShown(this, it.id) }
+            if (freshMatches.isNotEmpty()) {
+                NotificationHelper.showRoomMatchBatch(this, freshMatches)
+            }
         } catch (_: Exception) {
             // Bỏ qua lỗi mạng tạm thời khi cập nhật badge nền
         }
