@@ -150,6 +150,26 @@ async function fetchNearby({ latitude, longitude, radius = STORE_RADIUS_M, fetch
   throw lastError || new Error('Chưa cấu hình máy chủ Overpass nào.');
 }
 
+/** Các mức khoảng cách chủ trọ có thể khai báo (mét). */
+const MANUAL_BANDS = [500, 1000, 1500];
+
+/**
+ * Chủ trọ tự khai báo tiện ích gần phòng (phương án dự phòng khi dịch vụ OpenStreetMap không dùng được).
+ * Đầu vào: { categories: { school: 500, market: 1000, bus: 0, ... } } (0 hoặc thiếu = không có trong 1,5 km).
+ * Dùng cùng cấu trúc với dữ liệu tự động để bộ lọc hoạt động như nhau; source = 'owner'.
+ */
+function buildManualNearby(input, nowIso = new Date().toISOString()) {
+  const provided = input && typeof input.categories === 'object' && input.categories ? input.categories : null;
+  if (!provided) return { error: 'Thiếu danh sách tiện ích cần khai báo.' };
+  const categories = {};
+  for (const id of CATEGORY_IDS) {
+    const value = Number(provided[id]);
+    const band = MANUAL_BANDS.includes(value) ? value : null;
+    categories[id] = { count: band ? 1 : 0, nearestM: band, places: [] };
+  }
+  return { value: { radius: STORE_RADIUS_M, updatedAt: nowIso, source: 'owner', categories } };
+}
+
 /** Tham số lọc "có tiện ích gần phòng": ?nearby=school,market&nearbyRadius=1000. */
 function parseNearbyFilter(query) {
   const raw = query.nearby == null ? '' : Array.isArray(query.nearby) ? query.nearby.join(',') : String(query.nearby);
@@ -183,6 +203,6 @@ function distanceToRoom(room, around) {
 }
 
 module.exports = {
-  STORE_RADIUS_M, CATEGORY_IDS, OSM_RULES, DEFAULT_OVERPASS_URLS, overpassEndpoints, haversineMeters, hasCoordinates, boundingBox, describeOverpassError, buildOverpassQuery, classifyElement,
+  STORE_RADIUS_M, MANUAL_BANDS, buildManualNearby, CATEGORY_IDS, OSM_RULES, DEFAULT_OVERPASS_URLS, overpassEndpoints, haversineMeters, hasCoordinates, boundingBox, describeOverpassError, buildOverpassQuery, classifyElement,
   summarizeElements, fetchNearby, parseNearbyFilter, matchesNearbyFilter, parseAround, distanceToRoom
 };

@@ -43,6 +43,13 @@ fun Room.recommendationText(): String? {
 /** Văn bản liệt kê tiện ích xung quanh theo từng loại. */
 fun nearbySummaryText(info: NearbyInfo?): String {
     if (info == null) return "Chưa có dữ liệu tiện ích xung quanh."
+    if (info.source == "owner") {
+        // Chủ trọ khai báo theo mức khoảng cách, không có tên địa điểm cụ thể.
+        return NEARBY_LABELS.entries.joinToString("\n") { (id, label) ->
+            val nearest = info.categories[id]?.nearestM
+            if (nearest == null) "• $label: không có trong ${formatDistance(info.radius)}" else "• $label: trong ${formatDistance(nearest)}"
+        }
+    }
     return NEARBY_LABELS.entries.joinToString("\n") { (id, label) ->
         val data = info.categories[id]
         val nearest = data?.nearestM

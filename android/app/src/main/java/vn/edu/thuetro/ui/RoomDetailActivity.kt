@@ -4,11 +4,15 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.ArrayAdapter
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
@@ -24,6 +28,7 @@ import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.launch
 import vn.edu.thuetro.R
 import vn.edu.thuetro.data.ApiClient
+import vn.edu.thuetro.data.DeclareNearbyRequest
 import vn.edu.thuetro.data.RentalRequestCreate
 import vn.edu.thuetro.data.Room
 import vn.edu.thuetro.data.SessionManager
@@ -212,6 +217,63 @@ class RoomDetailActivity : AppCompatActivity() {
         val refresh = findViewById<Button>(R.id.btnRefreshNearby)
         refresh.visibility = if (isOwner && hasCoordinates) View.VISIBLE else View.GONE
         refresh.setOnClickListener { refreshNearby(refresh) }
+        findViewById<TextView>(R.id.nearbySource).text =
+            if (r.nearby?.source == "owner") "Do chủ trọ khai báo" else "Dữ liệu © OpenStreetMap contributors"
+        val declare = findViewById<Button>(R.id.btnDeclareNearby)
+        declare.visibility = if (isOwner && hasCoordinates) View.VISIBLE else View.GONE
+        declare.setOnClickListener { showDeclareNearbyDialog(r) }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    /** Chủ trọ tự chọn mức khoảng cách tới từng loại tiện ích (dự phòng khi dữ liệu tự động không có). */
+    private fun showDeclareNearbyDialog(r: Room) {
+        val options = arrayOf("Không có trong 1,5 km", "Trong 500 m", "Trong 1 km", "Trong 1,5 km")
+        val bands = intArrayOf(0, 500, 1000, 1500)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val spinners = linkedMapOf<String, Spinner>()
+        NEARBY_LABELS.forEach { (key, label) ->
+            container.addView(TextView(this).apply {
+                text = label
+                textSize = 14f
+                setPadding(0, dp(12), 0, 0)
+            })
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@RoomDetailActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                val current = r.nearby?.categories?.get(key)?.nearestM
+                setSelection(
+                    when {
+                        current == null -> 0
+                        current <= 500 -> 1
+                        current <= 1000 -> 2
+                        else -> 3
+                    }
+                )
+            }
+            spinners[key] = spinner
+            container.addView(spinner)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Khai báo tiện ích gần phòng")
+            .setView(ScrollView(this).apply { addView(container) })
+            .setPositiveButton("Lưu") { _, _ ->
+                saveDeclaredNearby(spinners.mapValues { (_, spinner) -> bands[spinner.selectedItemPosition] })
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun saveDeclaredNearby(values: Map<String, Int>) = lifecycleScope.launch {
+        try {
+            val response = ApiClient.service(this@RoomDetailActivity).declareNearby(id, DeclareNearbyRequest(values))
+            toast(response.message.ifBlank { "Đã lưu tiện ích xung quanh." })
+            if (response.success) load()
+        } catch (e: Exception) {
+            toast(e.friendlyErrorMessage("Chưa lưu được tiện ích xung quanh."))
+        }
     }
 
     private fun refreshNearby(button: Button) {

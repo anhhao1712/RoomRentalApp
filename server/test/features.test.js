@@ -209,3 +209,20 @@ test('around-a-point search parses input and measures distance, skipping rooms w
   assert.equal(nearby.distanceToRoom({ latitude: 10.871, longitude: 106.8 }, around), 111);
   assert.equal(nearby.distanceToRoom({}, around), null);
 });
+
+test('owner-declared nearby amenities use the same shape as automatic data and work with the filter', () => {
+  assert.ok(nearby.buildManualNearby({}).error);
+  assert.ok(nearby.buildManualNearby(null).error);
+  const { value } = nearby.buildManualNearby({ categories: { school: 500, market: 1000, health: 0, bus: 3000, unknown: 500 } }, '2026-12-18T00:00:00Z');
+  assert.equal(value.source, 'owner');
+  assert.equal(value.categories.school.nearestM, 500);
+  assert.equal(value.categories.market.nearestM, 1000);
+  assert.equal(value.categories.health.nearestM, null);
+  assert.equal(value.categories.bus.nearestM, null, 'mức không hợp lệ bị bỏ qua');
+  assert.equal(value.categories.park.count, 0);
+  assert.equal(value.categories.unknown, undefined);
+  const room = { nearby: value };
+  assert.equal(nearby.matchesNearbyFilter(room, nearby.parseNearbyFilter({ nearby: 'school', nearbyRadius: '500' })), true);
+  assert.equal(nearby.matchesNearbyFilter(room, nearby.parseNearbyFilter({ nearby: 'market', nearbyRadius: '500' })), false);
+  assert.equal(nearby.matchesNearbyFilter(room, nearby.parseNearbyFilter({ nearby: 'school,market', nearbyRadius: '1000' })), true);
+});

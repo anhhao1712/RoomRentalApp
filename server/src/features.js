@@ -2,7 +2,7 @@
 const { NEARBY_CATEGORIES } = require('./constants');
 const rating = require('./rating');
 const { buildPreferences, rankRooms, BEHAVIOR_WEIGHTS } = require('./recommendation');
-const { fetchNearby, hasCoordinates, haversineMeters } = require('./nearby');
+const { fetchNearby, hasCoordinates, haversineMeters, buildManualNearby } = require('./nearby');
 
 const randomId = () => Date.now() + Math.floor(Math.random() * 1000);
 
@@ -205,6 +205,19 @@ function registerPrivateRoutes(app, deps) {
       });
       return ok(res, 'Cảm ơn bạn đã đánh giá.', { id, summary }, 201);
     } catch (error) { return fail(res, error.message, error.status || 500); }
+  });
+
+  // Chủ trọ tự khai báo tiện ích gần phòng (dự phòng khi OpenStreetMap không dùng được).
+  app.put('/api/rooms/:id/nearby', async (req, res) => {
+    try {
+      const room = await roomById(req.params.id);
+      if (!room) return fail(res, 'Không tìm thấy phòng.', 404);
+      if (req.user.role !== 'ADMIN' && room.ownerId !== req.user.id) return fail(res, 'Không có quyền thực hiện với phòng này.', 403);
+      const built = buildManualNearby(req.body);
+      if (built.error) return fail(res, built.error);
+      await db.collection('rooms').doc(String(room.id)).update({ nearby: built.value, nearbyUpdatedAt: built.value.updatedAt });
+      return ok(res, 'Đã lưu tiện ích xung quanh do bạn khai báo.', built.value);
+    } catch (error) { return fail(res, error.message, 500); }
   });
 
   // Chủ trọ bấm "Tìm lại tiện ích xung quanh" (hoặc dùng khi thử nghiệm). Trả lỗi 502 nếu dịch vụ OSM không phản hồi.

@@ -201,3 +201,21 @@ test('refreshRoomNearby stores the summary on the room and public lists are expo
     assert.ok(tags.body.data.room.includes('Sạch sẽ'));
   } finally { close(); }
 });
+
+test('owners can declare nearby amenities by hand; others cannot', async () => {
+  const { db, call, close } = await setup();
+  try {
+    const body = { categories: { school: 500, market: 1000, health: 0, bus: 1500, park: 0 } };
+    assert.equal((await call('PUT', '/api/rooms/10/nearby', null, body)).status, 401);
+    assert.equal((await call('PUT', '/api/rooms/10/nearby', 2, body)).status, 403, 'người thuê không được khai báo');
+    assert.equal((await call('PUT', '/api/rooms/10/nearby', 1, {})).status, 400);
+    assert.equal((await call('PUT', '/api/rooms/999/nearby', 1, body)).status, 404);
+    const saved = await call('PUT', '/api/rooms/10/nearby', 1, body);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.data.source, 'owner');
+    const room = (await db.collection('rooms').doc('10').get()).data();
+    assert.equal(room.nearby.categories.school.nearestM, 500);
+    assert.equal(room.nearby.categories.health.nearestM, null);
+    assert.ok(room.nearbyUpdatedAt);
+  } finally { close(); }
+});

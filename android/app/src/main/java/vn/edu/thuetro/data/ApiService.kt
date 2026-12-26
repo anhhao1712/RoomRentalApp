@@ -18,6 +18,7 @@ interface ApiService {
     @POST("api/rooms/{id}/reviews") suspend fun createReview(@Path("id") id: Long, @Body body: CreateReviewRequest): ApiResponse<CreateReviewResponse>
     @GET("api/review-tags") suspend fun reviewTags(): ApiResponse<ReviewTags>
     @GET("api/nearby-categories") suspend fun nearbyCategories(): ApiResponse<List<NearbyCategory>>
+    @PUT("api/rooms/{id}/nearby") suspend fun declareNearby(@Path("id") id: Long, @Body body: DeclareNearbyRequest): ApiResponse<NearbyInfo>
     @POST("api/rooms/{id}/nearby/refresh") suspend fun refreshNearby(@Path("id") id: Long): ApiResponse<NearbyInfo>
     @GET("api/me") suspend fun me(): ApiResponse<User>
     @PUT("api/me") suspend fun updateProfile(@Body body: UpdateProfileRequest): ApiResponse<Any>

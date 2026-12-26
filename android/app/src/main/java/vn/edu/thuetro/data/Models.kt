@@ -38,6 +38,7 @@ data class CreateReviewRequest(
     val roomRating: Int, val landlordRating: Int, val comment: String?,
     val roomTags: List<String>, val landlordTags: List<String>, val images: List<String>
 )
+data class DeclareNearbyRequest(val categories: Map<String, Int>)
 data class CreateReviewResponse(val id: Long, val summary: ReviewSummary)
 data class ViewCountResponse(val counted: Boolean, val viewCount: Int)
 data class RoomUpsertRequest(
