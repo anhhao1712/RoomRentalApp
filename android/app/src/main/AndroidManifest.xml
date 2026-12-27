@@ -11,6 +11,8 @@
         <activity android:name=".ui.MapActivity" />
         <activity android:name=".ui.RoomFormActivity" />
         <activity android:name=".ui.RoomDetailActivity" />
+        <activity android:name=".ui.ReviewsActivity" />
+        <activity android:name=".ui.ReviewFormActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.PhotoViewerActivity" />
         <activity android:name=".ui.UserProfileActivity" />
         <activity android:name=".ui.ChatActivity" android:windowSoftInputMode="adjustResize" />

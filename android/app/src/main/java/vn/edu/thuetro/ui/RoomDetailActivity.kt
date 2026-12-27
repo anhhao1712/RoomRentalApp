@@ -4,11 +4,15 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.ArrayAdapter
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
@@ -24,6 +28,7 @@ import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.launch
 import vn.edu.thuetro.R
 import vn.edu.thuetro.data.ApiClient
+import vn.edu.thuetro.data.DeclareNearbyRequest
 import vn.edu.thuetro.data.RentalRequestCreate
 import vn.edu.thuetro.data.Room
 import vn.edu.thuetro.data.SessionManager
@@ -35,6 +40,7 @@ import java.util.TimeZone
 class RoomDetailActivity : AppCompatActivity() {
     private val id by lazy { intent.getLongExtra("room_id", -1L) }
     private var room: Room? = null
+    private var viewCounted = false
     private var currentImages: List<String> = emptyList()
     private lateinit var imagePager: ViewPager2
     private lateinit var imageCounter: TextView
@@ -77,6 +83,10 @@ class RoomDetailActivity : AppCompatActivity() {
             }
             room = data
             bind(data)
+            if (!viewCounted) {
+                viewCounted = true
+                countView()
+            }
         } catch (_: Exception) {
             toast("Không tải được chi tiết phòng.")
         }
@@ -121,6 +131,7 @@ class RoomDetailActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.landlordRoleBadge).setRoleBadge(r.landlordRole ?: "LANDLORD")
         findViewById<TextView>(R.id.landlordPhone).text = r.landlordPhone?.let { "SĐT: $it" } ?: "Chưa cập nhật số điện thoại"
         findViewById<View>(R.id.landlordCard).setOnClickListener { openUserProfile(r.landlordId) }
+        bindReviewsAndNearby(r, isOwner)
 
         val favoriteButton = findViewById<ImageButton>(R.id.favoriteButton)
         val chatButton = findViewById<Button>(R.id.chatButton)
@@ -173,6 +184,111 @@ class RoomDetailActivity : AppCompatActivity() {
         viewLocation.setOnClickListener {
             if (validCoordinates) {
                 startActivity(Intent(this, MapActivity::class.java).putExtra("room_id", r.id))
+            }
+        }
+    }
+
+    /** Ghi nhận một lượt xem (server tự bỏ qua chủ phòng và lượt xem lặp lại trong 30 phút). */
+    private fun countView() = lifecycleScope.launch {
+        try {
+            ApiClient.service(this@RoomDetailActivity).countView(id)
+        } catch (_: Exception) {
+            // Không ảnh hưởng việc xem phòng
+        }
+    }
+
+    private fun bindReviewsAndNearby(r: Room, isOwner: Boolean) {
+        findViewById<TextView>(R.id.reviewHeadline).text =
+            if (r.ratingCount > 0) "★ ${vi1(r.ratingAvg)} / 5" else "Chưa có đánh giá"
+        findViewById<TextView>(R.id.reviewMeta).text = "${r.ratingCount} đánh giá • ${r.viewCount} lượt xem • ${r.favoriteCount} lượt lưu"
+        findViewById<TextView>(R.id.landlordRatingText).text =
+            if (r.landlordRatingCount > 0) "Chủ trọ: ★ ${vi1(r.landlordRatingAvg)} (${r.landlordRatingCount} đánh giá)" else "Chủ trọ: chưa có đánh giá"
+        findViewById<View>(R.id.btnAllReviews).setOnClickListener {
+            startActivity(
+                Intent(this, ReviewsActivity::class.java)
+                    .putExtra("room_id", r.id)
+                    .putExtra("room_title", r.title)
+            )
+        }
+
+        val hasCoordinates = r.latitude != null && r.longitude != null
+        findViewById<View>(R.id.nearbyCard).visibility = if (hasCoordinates) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.nearbyList).text = nearbySummaryText(r.nearby)
+        val refresh = findViewById<Button>(R.id.btnRefreshNearby)
+        refresh.visibility = if (isOwner && hasCoordinates) View.VISIBLE else View.GONE
+        refresh.setOnClickListener { refreshNearby(refresh) }
+        findViewById<TextView>(R.id.nearbySource).text =
+            if (r.nearby?.source == "owner") "Do chủ trọ khai báo" else "Dữ liệu © OpenStreetMap contributors"
+        val declare = findViewById<Button>(R.id.btnDeclareNearby)
+        declare.visibility = if (isOwner && hasCoordinates) View.VISIBLE else View.GONE
+        declare.setOnClickListener { showDeclareNearbyDialog(r) }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    /** Chủ trọ tự chọn mức khoảng cách tới từng loại tiện ích (dự phòng khi dữ liệu tự động không có). */
+    private fun showDeclareNearbyDialog(r: Room) {
+        val options = arrayOf("Không có trong 1,5 km", "Trong 500 m", "Trong 1 km", "Trong 1,5 km")
+        val bands = intArrayOf(0, 500, 1000, 1500)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val spinners = linkedMapOf<String, Spinner>()
+        NEARBY_LABELS.forEach { (key, label) ->
+            container.addView(TextView(this).apply {
+                text = label
+                textSize = 14f
+                setPadding(0, dp(12), 0, 0)
+            })
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@RoomDetailActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                val current = r.nearby?.categories?.get(key)?.nearestM
+                setSelection(
+                    when {
+                        current == null -> 0
+                        current <= 500 -> 1
+                        current <= 1000 -> 2
+                        else -> 3
+                    }
+                )
+            }
+            spinners[key] = spinner
+            container.addView(spinner)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Khai báo tiện ích gần phòng")
+            .setView(ScrollView(this).apply { addView(container) })
+            .setPositiveButton("Lưu") { _, _ ->
+                saveDeclaredNearby(spinners.mapValues { (_, spinner) -> bands[spinner.selectedItemPosition] })
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun saveDeclaredNearby(values: Map<String, Int>) = lifecycleScope.launch {
+        try {
+            val response = ApiClient.service(this@RoomDetailActivity).declareNearby(id, DeclareNearbyRequest(values))
+            toast(response.message.ifBlank { "Đã lưu tiện ích xung quanh." })
+            if (response.success) load()
+        } catch (e: Exception) {
+            toast(e.friendlyErrorMessage("Chưa lưu được tiện ích xung quanh."))
+        }
+    }
+
+    private fun refreshNearby(button: Button) {
+        button.isEnabled = false
+        button.text = "Đang cập nhật..."
+        lifecycleScope.launch {
+            try {
+                val response = ApiClient.service(this@RoomDetailActivity).refreshNearby(id)
+                toast(response.message.ifBlank { "Đã cập nhật tiện ích xung quanh." })
+                if (response.success) load()
+            } catch (e: Exception) {
+                toast(e.friendlyErrorMessage("Chưa cập nhật được tiện ích xung quanh."))
+            } finally {
+                button.isEnabled = true
+                button.text = "Cập nhật lại tiện ích"
             }
         }
     }

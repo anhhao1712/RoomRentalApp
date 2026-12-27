@@ -33,6 +33,10 @@ class RoomAdapter(
             roomPrice.text = "${room.price.money()}/tháng"
             roomMeta.text = "${room.area} m² • Tối đa ${room.maxTenants} người"
             roomAddress.text = listOfNotNull(room.address, room.district, room.city).joinToString(", ")
+            roomRating.text = room.ratingLine()
+            val reason = room.recommendationText()
+            roomReason.visibility = if (reason != null) View.VISIBLE else View.GONE
+            roomReason.text = reason.orEmpty()
             favoriteButton.visibility = if (showFavorite) View.VISIBLE else View.GONE
             favoriteButton.setImageResource(if (room.isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline)
             root.setOnClickListener { onClick(room) }

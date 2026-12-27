@@ -12,6 +12,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
@@ -46,6 +47,18 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
     private var activeMaxPrice: Long? = null
     private var activeSort: String = "newest"
     private var activeAmenityIds: Set<Long> = emptySet()
+    private var activeNearby: Set<String> = emptySet()
+    private var activeNearbyRadius: Int = 1000
+    private var activeAroundLat: Double? = null
+    private var activeAroundLng: Double? = null
+    private var activeAroundRadius: Int = 2000
+    private var aroundPickedCallback: ((Double, Double) -> Unit)? = null
+    private val pickAround = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null && data.hasExtra("lat") && data.hasExtra("lng")) {
+            aroundPickedCallback?.invoke(data.getDoubleExtra("lat", 0.0), data.getDoubleExtra("lng", 0.0))
+        }
+    }
     private var availableAmenities: List<Amenity> = listOf(
         Amenity(1L, "Wi-Fi", "wifi"),
         Amenity(2L, "Máy lạnh", "ac"),
@@ -126,6 +139,9 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
             activeMaxPrice = null
             activeSort = "newest"
             activeAmenityIds = emptySet()
+            activeNearby = emptySet()
+            activeAroundLat = null
+            activeAroundLng = null
             renderActiveFilters()
             load()
         }
@@ -144,7 +160,9 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
             activeMinPrice != null ||
             activeMaxPrice != null ||
             activeSort != "newest" ||
-            activeAmenityIds.isNotEmpty()
+            activeAmenityIds.isNotEmpty() ||
+            activeNearby.isNotEmpty() ||
+            activeAroundLat != null
         root.findViewById<View>(R.id.filterDot).visibility = if (hasFilter) View.VISIBLE else View.GONE
         val row = root.findViewById<View>(R.id.activeFilterRow)
         if (!hasFilter) {
@@ -162,7 +180,15 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
             val names = availableAmenities.filter { it.id in activeAmenityIds }.map { it.name }
             parts.add(if (names.isNotEmpty()) names.joinToString(", ") else "${activeAmenityIds.size} tiện ích")
         }
+        if (activeNearby.isNotEmpty()) {
+            val names = NEARBY_LABELS.filterKeys { it in activeNearby }.values.joinToString(", ")
+            parts.add("Gần $names (≤ ${formatDistance(activeNearbyRadius)})")
+        }
+        if (activeAroundLat != null) parts.add("Quanh điểm đã chọn (≤ ${formatDistance(activeAroundRadius)})")
         when (activeSort) {
+            "rating" -> parts.add("Đánh giá cao")
+            "views" -> parts.add("Nhiều lượt xem")
+            "distance" -> parts.add("Gần điểm đã chọn")
             "price_asc" -> parts.add("Giá tăng dần")
             "price_desc" -> parts.add("Giá giảm dần")
             "area" -> parts.add("Diện tích lớn")
@@ -189,8 +215,13 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
                             district = activeDistrict,
                             minPrice = activeMinPrice,
                             maxPrice = activeMaxPrice,
-                            sort = activeSort,
-                            amenities = activeAmenityIds.sorted().joinToString(",").ifBlank { null }
+                            sort = if (activeAroundLat != null && activeSort == "newest") "distance" else activeSort,
+                            amenities = activeAmenityIds.sorted().joinToString(",").ifBlank { null },
+                            nearby = activeNearby.sorted().joinToString(",").ifBlank { null },
+                            nearbyRadius = if (activeNearby.isNotEmpty()) activeNearbyRadius else null,
+                            aroundLat = activeAroundLat,
+                            aroundLng = activeAroundLng,
+                            aroundRadius = if (activeAroundLat != null) activeAroundRadius else null
                         ).data.orEmpty()
                     }
                     usersJob.await() to roomsJob.await()
@@ -201,8 +232,14 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
                     append("${rooms.size} phòng đang còn trống")
                     if (users.isNotEmpty()) append(" • ${users.size} chủ trọ phù hợp")
                 }
-                root.findViewById<TextView>(R.id.emptyText).visibility =
-                    if (rooms.isEmpty() && users.isEmpty()) View.VISIBLE else View.GONE
+                val emptyView = root.findViewById<TextView>(R.id.emptyText)
+                if (emptyView.tag == null) emptyView.tag = emptyView.text.toString()
+                emptyView.text = if (activeNearby.isNotEmpty()) {
+                    "Chưa có phòng nào có dữ liệu tiện ích phù hợp. Chủ trọ cần cập nhật hoặc khai báo tiện ích xung quanh cho phòng."
+                } else {
+                    emptyView.tag as String
+                }
+                emptyView.visibility = if (rooms.isEmpty() && users.isEmpty()) View.VISIBLE else View.GONE
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -234,6 +271,63 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
         val areaDropdown = sheet.findViewById<AutoCompleteTextView>(R.id.inputArea)
         val amenityGroup = sheet.findViewById<ChipGroup>(R.id.amenityChipGroup)
         val sortGroup = sheet.findViewById<ChipGroup>(R.id.sortChipGroup)
+        val nearbyGroup = sheet.findViewById<ChipGroup>(R.id.nearbyChipGroup)
+        val nearbyRadiusGroup = sheet.findViewById<ChipGroup>(R.id.nearbyRadiusGroup)
+        val aroundRadiusGroup = sheet.findViewById<ChipGroup>(R.id.aroundRadiusGroup)
+        val aroundText = sheet.findViewById<TextView>(R.id.aroundText)
+        val clearAround = sheet.findViewById<View>(R.id.btnClearAround)
+        val distanceChip = sheet.findViewById<Chip>(R.id.chipSortDistance)
+
+        NEARBY_LABELS.forEach { (key, label) ->
+            nearbyGroup.addView(Chip(requireContext()).apply {
+                text = label
+                tag = key
+                isCheckable = true
+                isCheckedIconVisible = true
+                isChecked = key in activeNearby
+            })
+        }
+        nearbyRadiusGroup.check(
+            when (activeNearbyRadius) {
+                500 -> R.id.chipNearby500
+                1500 -> R.id.chipNearby1500
+                else -> R.id.chipNearby1000
+            }
+        )
+        aroundRadiusGroup.check(
+            when (activeAroundRadius) {
+                1000 -> R.id.chipAround1
+                3000 -> R.id.chipAround3
+                5000 -> R.id.chipAround5
+                else -> R.id.chipAround2
+            }
+        )
+        var pendingLat = activeAroundLat
+        var pendingLng = activeAroundLng
+        fun renderAround() {
+            val chosen = pendingLat != null && pendingLng != null
+            aroundText.text = if (chosen) "Đã chọn điểm (%.4f, %.4f)".format(Locale.US, pendingLat, pendingLng) else "Chưa chọn điểm"
+            clearAround.visibility = if (chosen) View.VISIBLE else View.GONE
+            distanceChip.visibility = if (chosen) View.VISIBLE else View.GONE
+            if (!chosen && sortGroup.checkedChipId == R.id.chipSortDistance) sortGroup.check(R.id.chipSortNewest)
+        }
+        sheet.findViewById<View>(R.id.btnPickAround).setOnClickListener {
+            aroundPickedCallback = { lat, lng ->
+                pendingLat = lat
+                pendingLng = lng
+                renderAround()
+            }
+            val intent = Intent(requireContext(), MapPickerActivity::class.java)
+            pendingLat?.let { intent.putExtra("lat", it) }
+            pendingLng?.let { intent.putExtra("lng", it) }
+            pickAround.launch(intent)
+        }
+        clearAround.setOnClickListener {
+            pendingLat = null
+            pendingLng = null
+            renderAround()
+        }
+        dialog.setOnDismissListener { aroundPickedCallback = null }
 
         availableAmenities.forEach { amenity ->
             val chip = Chip(requireContext()).apply {
@@ -259,8 +353,12 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
             "price_asc" -> sortGroup.check(R.id.chipSortPriceAsc)
             "price_desc" -> sortGroup.check(R.id.chipSortPriceDesc)
             "area" -> sortGroup.check(R.id.chipSortArea)
+            "rating" -> sortGroup.check(R.id.chipSortRating)
+            "views" -> sortGroup.check(R.id.chipSortViews)
+            "distance" -> sortGroup.check(R.id.chipSortDistance)
             else -> sortGroup.check(R.id.chipSortNewest)
         }
+        renderAround()
 
         var isSyncing = false
 
@@ -334,6 +432,14 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
                 (amenityGroup.getChildAt(i) as? Chip)?.isChecked = false
             }
             sortGroup.check(R.id.chipSortNewest)
+            for (i in 0 until nearbyGroup.childCount) {
+                (nearbyGroup.getChildAt(i) as? Chip)?.isChecked = false
+            }
+            nearbyRadiusGroup.check(R.id.chipNearby1000)
+            aroundRadiusGroup.check(R.id.chipAround2)
+            pendingLat = null
+            pendingLng = null
+            renderAround()
             applyPriceValues(null, null)
         }
 
@@ -350,10 +456,29 @@ class RoomListFragment : Fragment(R.layout.fragment_room_list) {
             activeAmenityIds = (0 until amenityGroup.childCount)
                 .mapNotNull { i -> (amenityGroup.getChildAt(i) as? Chip)?.takeIf { it.isChecked }?.tag as? Long }
                 .toSet()
+            activeNearby = (0 until nearbyGroup.childCount)
+                .mapNotNull { i -> (nearbyGroup.getChildAt(i) as? Chip)?.takeIf { it.isChecked }?.tag as? String }
+                .toSet()
+            activeNearbyRadius = when (nearbyRadiusGroup.checkedChipId) {
+                R.id.chipNearby500 -> 500
+                R.id.chipNearby1500 -> 1500
+                else -> 1000
+            }
+            activeAroundLat = pendingLat
+            activeAroundLng = pendingLng
+            activeAroundRadius = when (aroundRadiusGroup.checkedChipId) {
+                R.id.chipAround1 -> 1000
+                R.id.chipAround3 -> 3000
+                R.id.chipAround5 -> 5000
+                else -> 2000
+            }
             activeSort = when (sortGroup.checkedChipId) {
                 R.id.chipSortPriceAsc -> "price_asc"
                 R.id.chipSortPriceDesc -> "price_desc"
                 R.id.chipSortArea -> "area"
+                R.id.chipSortRating -> "rating"
+                R.id.chipSortViews -> "views"
+                R.id.chipSortDistance -> if (activeAroundLat != null) "distance" else "newest"
                 else -> "newest"
             }
             dialog.dismiss()

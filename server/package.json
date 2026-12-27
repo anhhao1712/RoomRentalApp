@@ -8,7 +8,9 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "seed": "node src/seed.js",
-    "test": "node --test"
+    "test": "node --test",
+    "backfill:nearby": "node src/backfill-nearby.js",
+    "check:overpass": "node src/check-overpass.js"
   },
   "engines": {
     "node": ">=18"
