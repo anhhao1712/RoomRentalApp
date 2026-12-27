@@ -75,7 +75,8 @@ data class ChatMessage(
 data class MessagesResponse(val conversation: Conversation, val messages: List<ChatMessage> = emptyList())
 data class SendMessageRequest(val text: String, val roomId: Long? = null)
 data class AppNotification(
-    val id: Long, val userId: Long, val type: String, val title: String, val body: String,
+    val id: Long = 0, val userId: Long = 0, val type: String = "",
+    val title: String = "", val body: String = "",
     val roomId: Long? = null, val requestId: Long? = null,
     val actorId: Long? = null, val actorName: String? = null, val actorAvatarUrl: String? = null,
     val isRead: Boolean = false, val createdAt: String? = null,
