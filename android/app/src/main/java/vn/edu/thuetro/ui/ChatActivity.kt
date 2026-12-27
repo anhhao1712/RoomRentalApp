@@ -40,6 +40,27 @@ import java.util.TimeZone
 class ChatActivity : AppCompatActivity() {
 
     private var conversationId: String? = null
+
+    companion object {
+        /** Cuộc trò chuyện đang mở, để không hiện thông báo trùng. */
+        @Volatile var visibleConversationId: String? = null
+    }
+
+    override fun onResume() {
+        super.onResume()
+        markVisible()
+    }
+
+    override fun onPause() {
+        visibleConversationId = null
+        super.onPause()
+    }
+
+    private fun markVisible() {
+        val id = conversationId ?: return
+        visibleConversationId = id
+        androidx.core.app.NotificationManagerCompat.from(this).cancel(id.hashCode())
+    }
     private var otherUserId: Long = -1L
     private var otherUserName: String = "Trò chuyện"
     private var otherUserRole: String? = null
@@ -308,6 +329,7 @@ class ChatActivity : AppCompatActivity() {
         val convId = conversationId ?: return
         val res = ApiClient.service(this).messages(convId).data ?: return
         applyConversationState(res.conversation)
+        markVisible()
         val changed = adapter.submitIfChanged(res.messages)
         emptyChatText.visibility = if (res.messages.isEmpty()) View.VISIBLE else View.GONE
         if ((scrollToBottom || changed) && res.messages.isNotEmpty()) {

@@ -22,8 +22,16 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val data = message.data
-        if (data["type"] != "ROOM_MATCH") return
-        if (SessionManager(applicationContext).token.isNullOrBlank()) return
+        val session = SessionManager(applicationContext)
+        if (session.token.isNullOrBlank()) return
+        // Bỏ qua push gửi cho tài khoản khác từng đăng nhập trên máy này.
+        val recipientId = data["recipientId"]?.toLongOrNull()
+        if (recipientId != null && recipientId != session.userId) return
+
+        if (data["type"] != "ROOM_MATCH") {
+            NotificationHelper.showPush(applicationContext, data)
+            return
+        }
 
         val notifId = data["notificationId"]?.toLongOrNull() ?: System.currentTimeMillis()
         val roomId = data["roomId"]?.toLongOrNull()

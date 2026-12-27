@@ -89,6 +89,7 @@ async function sendFcmMatchPush({ admin, db, tenant, notification }) {
       token,
       data: {
         type: 'ROOM_MATCH',
+        recipientId: String(tenant.id),
         notificationId: String(notification.id),
         roomId: String(notification.roomId),
         title: String(notification.title || ''),

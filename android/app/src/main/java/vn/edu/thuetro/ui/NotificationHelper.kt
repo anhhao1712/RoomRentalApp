@@ -52,6 +52,50 @@ object NotificationHelper {
         manager.createNotificationChannel(channel)
     }
 
+    /** Thông báo tin nhắn và lịch xem phòng. */
+    @SuppressLint("MissingPermission")
+    fun showPush(context: Context, data: Map<String, String>) {
+        if (!hasNotificationPermission(context)) return
+        val isChat = data["type"] == "CHAT"
+        val conversationId = data["conversationId"].orEmpty()
+        if (isChat && conversationId == ChatActivity.visibleConversationId) return
+
+        val channelId = if (isChat) "chat_channel" else "request_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val name = if (isChat) "Tin nhắn" else "Lịch xem phòng"
+            context.getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH))
+        }
+
+        val target = if (isChat) {
+            Intent(context, ChatActivity::class.java)
+                .putExtra("conversation_id", conversationId)
+                .putExtra("other_user_id", data["senderId"]?.toLongOrNull() ?: -1L)
+                .putExtra("other_user_name", data["title"])
+        } else {
+            Intent(context, RequestsActivity::class.java)
+        }
+        // Mỗi cuộc trò chuyện hoặc yêu cầu chỉ giữ một thông báo.
+        val id = (if (isChat) conversationId else data["notificationId"].orEmpty()).hashCode()
+        val pendingIntent = TaskStackBuilder.create(context)
+            .addNextIntent(Intent(context, MainActivity::class.java))
+            .addNextIntent(target)
+            .getPendingIntent(id, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        val body = data["body"].orEmpty()
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_bell)
+            .setColor(ContextCompat.getColor(context, R.color.primary))
+            .setContentTitle(data["title"].orEmpty())
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        NotificationManagerCompat.from(context).notify(id, notification)
+    }
+
     fun hasNotificationPermission(context: Context): Boolean {
         val runtimeGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(

@@ -172,6 +172,7 @@ class AuthActivity : AppCompatActivity() {
 
                 if (response.success && response.data != null) {
                     session.save(response.data)
+                    session.remember = findViewById<CheckBox>(R.id.rememberLogin).isChecked
                     openMain()
                 } else {
                     toast(response.message)

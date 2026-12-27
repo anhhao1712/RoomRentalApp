@@ -1,5 +1,6 @@
 package vn.edu.thuetro.ui
 
+import androidx.core.app.NotificationManagerCompat
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -54,14 +55,22 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         view.findViewById<View>(R.id.rowAddRoom).setOnClickListener {
             startActivity(Intent(requireContext(), RoomFormActivity::class.java))
         }
+        view.findViewById<View>(R.id.rowAlertSettings).setOnClickListener {
+            startActivity(Intent(requireContext(), AlertSettingsActivity::class.java))
+        }
         view.findViewById<View>(R.id.saveProfile).setOnClickListener { save() }
         view.findViewById<View>(R.id.changeRole).setOnClickListener { changeRole() }
         view.findViewById<View>(R.id.logout).setOnClickListener {
-            RoomMatchWorker.cancelAll(requireContext())
-            FcmTokenManager.clearTokenBestEffort(requireContext())
-            SessionManager(requireContext()).clear()
-            startActivity(Intent(requireContext(), AuthActivity::class.java))
-            requireActivity().finish()
+            it.isEnabled = false
+            viewLifecycleOwner.lifecycleScope.launch {
+                val context = requireContext()
+                RoomMatchWorker.cancelAll(context)
+                FcmTokenManager.unregister(context)
+                SessionManager(context).clear()
+                NotificationManagerCompat.from(context).cancelAll()
+                startActivity(Intent(context, AuthActivity::class.java))
+                requireActivity().finish()
+            }
         }
         load()
     }

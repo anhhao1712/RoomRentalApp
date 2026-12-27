@@ -19,8 +19,10 @@ class SplashActivity : AppCompatActivity() {
         applySafeArea()
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
 
-        // Luôn xóa phiên cũ khi khởi động app để người dùng luôn đi qua màn hình đăng nhập.
-        SessionManager(this).clear()
+        // Giữ phiên nếu người dùng đã chọn "Ghi nhớ đăng nhập".
+        val session = SessionManager(this)
+        val keepSignedIn = session.remember && !session.token.isNullOrBlank()
+        if (!keepSignedIn) session.clear()
 
         findViewById<View>(R.id.splashBrandGroup).apply {
             alpha = 0f
@@ -34,7 +36,8 @@ class SplashActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             delay(1300L)
-            startActivity(Intent(this@SplashActivity, AuthActivity::class.java))
+            val next = if (keepSignedIn) MainActivity::class.java else AuthActivity::class.java
+            startActivity(Intent(this@SplashActivity, next))
             finish()
         }
     }

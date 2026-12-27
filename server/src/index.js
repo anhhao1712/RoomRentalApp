@@ -13,6 +13,7 @@ const { validatePassword } = require('./password-rules');
 const reset = require('./password-reset');
 const { isEmail, normalizePhone } = require('./contact-rules');
 const { createMailer } = require('./mailer');
+const { sendPush, releaseToken } = require('./push');
 const {
   normalizeText,
   matchesQuery,
@@ -53,7 +54,7 @@ const numberId = () => Date.now() + Math.floor(Math.random() * 1000);
 const normalizeUsername = (username) => String(username || '').trim().toLowerCase();
 
 function signToken(user) {
-  return jwt.sign({ id: user.id, role: user.role, username: user.username }, jwtSecret, { expiresIn: '7d' });
+  return jwt.sign({ id: user.id, role: user.role, username: user.username }, jwtSecret, { expiresIn: '30d' });
 }
 const auth = createAuth({ verifyToken: (token) => jwt.verify(token, jwtSecret), getUser, fail });
 function requireRole(...roles) {
@@ -133,6 +134,8 @@ async function createNotification({ userId, type, title, body, roomId = null, re
       isRead: false,
       createdAt: now()
     });
+    // REQUEST_SENT là xác nhận cho chính người gửi nên không cần đẩy.
+    if (type !== 'REQUEST_SENT') void sendPush({ db, admin }, userId, { type, title, body, notificationId: id });
   } catch (err) {
     console.error('Tạo thông báo thất bại:', err.message);
   }
@@ -457,6 +460,7 @@ app.put('/api/me/alert-settings', async (req, res) => {
       return fail(res, validationError.message, 400);
     }
     const ts = now();
+    if (req.body.fcmToken && merged.fcmToken) await releaseToken(db, merged.fcmToken, req.user.id);
     await db.collection('users').doc(String(req.user.id)).update({
       alertSettings: { ...merged, updatedAt: ts },
       updatedAt: ts
@@ -780,6 +784,12 @@ app.post('/api/conversations/:id/messages', async (req, res) => {
       updatePayload[`hiddenBy.${otherId}`] = false;
     }
     await ref.update(updatePayload);
+    if (otherId != null) {
+      void getUser(req.user.id).then((sender) => sendPush({ db, admin }, otherId, {
+        type: 'CHAT', title: sender?.fullName || 'Tin nhắn mới', body: text.slice(0, 200),
+        conversationId: req.params.id, senderId: req.user.id
+      })).catch((error) => console.error('Push tin nhắn thất bại:', error.message));
+    }
     return ok(res, '', message, 201);
   } catch (error) { return fail(res, error.message, 500); }
 });

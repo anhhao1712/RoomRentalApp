@@ -1,5 +1,6 @@
 package vn.edu.thuetro.data
 
+import kotlinx.coroutines.withTimeoutOrNull
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -38,14 +39,12 @@ object FcmTokenManager {
         }
     }
 
-    fun clearTokenBestEffort(context: Context) {
+    /** Gọi trước khi xóa phiên để server ngừng đẩy thông báo tới máy này. */
+    suspend fun unregister(context: Context) {
         val appCtx = context.applicationContext
-        if (SessionManager(appCtx).token.isNullOrBlank()) return
-        CoroutineScope(Dispatchers.IO).launch {
+        withTimeoutOrNull(3_000L) {
             runCatching {
-                ApiClient.service(appCtx).updateAlertSettings(
-                    AlertSettingsUpdateRequest(fcmToken = "")
-                )
+                ApiClient.service(appCtx).updateAlertSettings(AlertSettingsUpdateRequest(fcmToken = ""))
             }
         }
     }
