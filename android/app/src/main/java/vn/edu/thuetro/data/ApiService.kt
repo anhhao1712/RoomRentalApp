@@ -4,7 +4,8 @@ import okhttp3.MultipartBody
 import retrofit2.http.*
 
 interface ApiService {
-    @Multipart @POST("api/uploads/image") suspend fun uploadImage(@Part image: MultipartBody.Part, @Query("type") type: String? = null): ApiResponse<Map<String, String>>
+    @Multipart @POST("api/uploads/image") suspend fun uploadImage(@Part image: MultipartBody.Part, @Query("type") type: String? = null, @Query("hash") hash: String? = null): ApiResponse<Map<String, String>>
+    @GET("api/uploads/check-hash") suspend fun checkImageHash(@Query("hash") hash: String, @Query("roomId") roomId: Long? = null): ApiResponse<ImageHashCheckResponse>
     @POST("api/auth/login") suspend fun login(@Body body: LoginRequest): ApiResponse<AuthResponse>
     @POST("api/auth/register") suspend fun register(@Body body: RegisterRequest): ApiResponse<AuthResponse>
     @POST("api/auth/forgot-password") suspend fun forgotPassword(@Body body: ForgotPasswordRequest): ApiResponse<Any>
@@ -21,6 +22,8 @@ interface ApiService {
     @PUT("api/rooms/{id}/nearby") suspend fun declareNearby(@Path("id") id: Long, @Body body: DeclareNearbyRequest): ApiResponse<NearbyInfo>
     @POST("api/rooms/{id}/nearby/refresh") suspend fun refreshNearby(@Path("id") id: Long): ApiResponse<NearbyInfo>
     @GET("api/me") suspend fun me(): ApiResponse<User>
+    @GET("api/me/alert-settings") suspend fun alertSettings(): ApiResponse<AlertSettings>
+    @PUT("api/me/alert-settings") suspend fun updateAlertSettings(@Body body: AlertSettingsUpdateRequest): ApiResponse<AlertSettings>
     @PUT("api/me") suspend fun updateProfile(@Body body: UpdateProfileRequest): ApiResponse<Any>
     @PATCH("api/me/role") suspend fun changeRole(@Body body: ChangeRoleRequest): ApiResponse<Any>
     @GET("api/favorites") suspend fun favorites(): ApiResponse<List<Room>>
@@ -48,6 +51,8 @@ interface ApiService {
     @PATCH("api/conversations/{id}/block") suspend fun blockConversation(@Path("id") id: String, @Body body: BlockConversationRequest): ApiResponse<Map<String, Boolean>>
 
     @GET("api/notifications") suspend fun notifications(): ApiResponse<List<AppNotification>>
+    @GET("api/notifications/matches") suspend fun matchNotifications(@Query("since") since: String? = null): ApiResponse<List<AppNotification>>
+    @POST("api/notifications/matches/scan") suspend fun scanRoomMatches(): ApiResponse<MatchScanResponse>
     @PATCH("api/notifications/{id}/read") suspend fun markNotificationRead(@Path("id") id: Long): ApiResponse<Any>
     @PATCH("api/notifications/read-all") suspend fun markAllNotificationsRead(): ApiResponse<Any>
     @GET("api/badges") suspend fun badges(): ApiResponse<BadgeCounts>

@@ -141,3 +141,42 @@ test('parseAmenityIds and matchesAmenities parse unique positive IDs and enforce
   assert.equal(matchesAmenities([1, 2], [1, 4]), false);
   assert.equal(matchesAmenities(null, [1]), false);
 });
+
+const {
+  normalizeDHash,
+  hammingDistance,
+  similarityPercent,
+  findDuplicateImageHash
+} = require('../src/image-hash');
+test('dHash helpers validate 64-bit hex hashes and compute exact Hamming distance', () => {
+  assert.equal(normalizeDHash('  ABCDEF0123456789  '), 'abcdef0123456789');
+  for (const bad of ['', null, 123, 'abcd', 'zzzzzzzzzzzzzzzz', 'abcdef01234567890']) {
+    assert.equal(normalizeDHash(bad), null, String(bad));
+  }
+  assert.equal(hammingDistance('0000000000000000', '0000000000000000'), 0);
+  assert.equal(hammingDistance('0000000000000000', '0000000000000001'), 1);
+  assert.equal(hammingDistance('0000000000000000', 'ffffffffffffffff'), 64);
+  assert.equal(hammingDistance('f0f0f0f0f0f0f0f0', 'f0f0f0f0f0f0f0f3'), 2);
+  assert.equal(similarityPercent(0), 100);
+  assert.equal(similarityPercent(4), 94);
+});
+test('findDuplicateImageHash matches near-duplicates within threshold and ignores current room', () => {
+  const records = [
+    { hash: '1111222233334444', roomId: 10, roomTitle: 'Phòng Thủ Đức', ownerId: 1 },
+    { hash: '1111222233334445', roomId: 20, roomTitle: 'Phòng Quận 1', ownerId: 2 },
+    { hash: 'ffffffffffffffff', roomId: 30, roomTitle: 'Phòng Khác', ownerId: 3 }
+  ];
+  const exactOther = findDuplicateImageHash('1111222233334445', records, { currentOwnerId: 1 });
+  assert.equal(exactOther.duplicate, true);
+  assert.equal(exactOther.distance, 0);
+  assert.equal(exactOther.roomId, 20);
+  assert.equal(exactOther.isSameOwner, false);
+
+  const ignoreSelfRoom = findDuplicateImageHash('1111222233334444', records, { ignoreRoomId: 10, currentOwnerId: 1 });
+  assert.equal(ignoreSelfRoom.duplicate, true);
+  assert.equal(ignoreSelfRoom.roomId, 20);
+  assert.equal(ignoreSelfRoom.distance, 1);
+
+  const unique = findDuplicateImageHash('0000000000000000', records, { currentOwnerId: 1 });
+  assert.equal(unique.duplicate, false);
+});

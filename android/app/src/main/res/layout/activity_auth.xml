@@ -31,7 +31,10 @@
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Điều khoản Chủ trọ:\n1. Cung cấp thông tin phòng chính xác.\n2. Chịu trách nhiệm về tin đăng.\n3. Không đăng tin giả hoặc vi phạm pháp luật.\n4. Đồng ý để ứng dụng xử lý dữ liệu thuê trọ." android:textColor="@color/text_secondary" android:textSize="13sp"/>
                     <CheckBox android:id="@+id/acceptTerms" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tôi đồng ý với điều khoản và dịch vụ" android:textColor="@color/text_primary"/>
                 </LinearLayout>
-                <TextView android:id="@+id/buttonForgot" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="end" android:padding="4dp" android:text="Quên mật khẩu?" android:textColor="@color/primary" android:textSize="14sp"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <CheckBox android:id="@+id/rememberLogin" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:checked="true" android:text="Ghi nhớ đăng nhập" android:textColor="@color/text_primary" android:textSize="14sp"/>
+                    <TextView android:id="@+id/buttonForgot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:padding="4dp" android:text="Quên mật khẩu?" android:textColor="@color/primary" android:textSize="14sp"/>
+                </LinearLayout>
                 <com.google.android.material.button.MaterialButton android:id="@+id/buttonSubmit" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="24dp" android:text="Đăng nhập" app:cornerRadius="12dp"/>
                 <TextView android:id="@+id/buttonToggle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:gravity="center" android:text="Chưa có tài khoản? Đăng ký" android:textColor="@color/primary" android:textSize="14sp"/>
             </LinearLayout>

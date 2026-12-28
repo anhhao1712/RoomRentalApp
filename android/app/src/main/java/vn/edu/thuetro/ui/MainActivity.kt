@@ -1,10 +1,15 @@
 package vn.edu.thuetro.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -16,16 +21,29 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import vn.edu.thuetro.R
 import vn.edu.thuetro.data.ApiClient
+import vn.edu.thuetro.data.FcmTokenManager
+import vn.edu.thuetro.data.RoomMatchWorker
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var bottomNav: BottomNavigationView
     private lateinit var bellBadge: TextView
 
+    private val requestNotificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Tiếp tục chạy nền kể cả khi người dùng từ chối; người dùng có thể bật lại trong Cài đặt
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         applySafeArea()
+
+        NotificationHelper.ensureChannel(this)
+        requestNotificationPermissionIfNeeded()
+        RoomMatchWorker.schedulePeriodic(this)
+        FcmTokenManager.syncTokenIfAvailable(this)
 
         bottomNav = findViewById(R.id.bottomNav)
         bellBadge = findViewById(R.id.bellBadge)
@@ -91,6 +109,15 @@ class MainActivity : AppCompatActivity() {
             } else {
                 bellBadge.visibility = View.GONE
             }
+
+            // Lắng nghe thông báo phòng phù hợp chạy ngầm và tự đẩy lên thanh thông báo thiết bị
+            val freshMatches = runCatching {
+                ApiClient.service(this).matchNotifications().data.orEmpty()
+            }.getOrDefault(emptyList())
+                .filter { !NotificationHelper.isAlreadyShown(this, it.id) }
+            if (freshMatches.isNotEmpty()) {
+                NotificationHelper.showRoomMatchBatch(this, freshMatches)
+            }
         } catch (_: Exception) {
             // Bỏ qua lỗi mạng tạm thời khi cập nhật badge nền
         }
@@ -98,5 +125,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun show(fragment: Fragment) {
         supportFragmentManager.beginTransaction().replace(R.id.fragmentContainer, fragment).commit()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }

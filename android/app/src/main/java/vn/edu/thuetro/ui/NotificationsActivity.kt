@@ -77,6 +77,8 @@ class NotificationsActivity : AppCompatActivity() {
             }
         }
         when {
+            notif.type == "ROOM_MATCH" && notif.roomId != null ->
+                startActivity(Intent(this, RoomDetailActivity::class.java).putExtra("room_id", notif.roomId))
             notif.requestId != null || notif.type.startsWith("REQUEST_") ->
                 startActivity(Intent(this, RequestsActivity::class.java))
             notif.roomId != null ->
@@ -118,14 +120,23 @@ private class NotificationAdapter(
 
     inner class Holder(private val b: ItemNotificationBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(item: AppNotification) = with(b) {
-            actorAvatar.loadAvatar(item.actorAvatarUrl)
+            val isRoomMatch = item.type == "ROOM_MATCH"
+            actorAvatar.loadAvatar(if (isRoomMatch && !item.roomImage.isNullOrBlank()) item.roomImage else item.actorAvatarUrl)
             typeIcon.setImageResource(
                 when (item.type) {
+                    "ROOM_MATCH" -> R.drawable.ic_bell
                     "REQUEST_ACCEPTED" -> R.drawable.ic_check_circle
                     "REQUEST_REJECTED", "REQUEST_CANCELLED" -> R.drawable.ic_cancel_circle
                     else -> R.drawable.ic_calendar_clock
                 }
             )
+            if (isRoomMatch && item.matchScore != null) {
+                val pricePart = item.roomPrice?.takeIf { it > 0L }?.let { " • ${it.compactMoney()}" }.orEmpty()
+                matchBadge.text = "Phù hợp ${item.matchScore}%$pricePart"
+                matchBadge.visibility = View.VISIBLE
+            } else {
+                matchBadge.visibility = View.GONE
+            }
             notifTitle.text = item.title
             notifBody.text = item.body
             notifTime.text = item.createdAt.relativeTime()

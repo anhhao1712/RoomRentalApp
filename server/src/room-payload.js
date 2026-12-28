@@ -1,4 +1,5 @@
 const { AMENITIES, ROOM_STATUSES, AREAS } = require('./constants');
+const { normalizeDHash } = require('./image-hash');
 
 function numeric(body, field, fallback, positive = false, integer = false) {
   const raw = body[field];
@@ -40,6 +41,9 @@ function roomPayload(body, ownerId) {
     internetFee: numeric(body, 'internetFee', 0),
     status: ROOM_STATUSES.includes(body.status) ? body.status : 'AVAILABLE',
     images: Array.isArray(body.imageUrls) ? body.imageUrls.filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url)).slice(0, 8) : [],
+    ...(Array.isArray(body.imageHashes)
+      ? { imageHashes: [...new Set(body.imageHashes.map(normalizeDHash).filter(Boolean))].slice(0, 8) }
+      : {}),
     amenityIds: Array.isArray(body.amenityIds) ? [...new Set(body.amenityIds.map(Number).filter((id) => AMENITIES.some((item) => item.id === id)))] : [],
     ...parseCoordinates(body), updatedAt: new Date().toISOString()
   };

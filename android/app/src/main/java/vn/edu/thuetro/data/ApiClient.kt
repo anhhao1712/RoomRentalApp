@@ -1,6 +1,8 @@
 package vn.edu.thuetro.data
 
 import android.content.Context
+import android.content.Intent
+import vn.edu.thuetro.ui.AuthActivity
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -39,7 +41,18 @@ object ApiClient {
                 }
                 .build()
 
-            chain.proceed(request)
+            val response = chain.proceed(request)
+            // Token hết hạn: xóa phiên và đưa về màn hình đăng nhập.
+            val sentToken = request.header("Authorization")?.removePrefix("Bearer ")
+            if (response.code == 401 && sentToken != null && sentToken == session.token) {
+                session.clear()
+                RoomMatchWorker.cancelAll(context)
+                context.startActivity(
+                    Intent(context, AuthActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                )
+            }
+            response
         }
 
         val logger = HttpLoggingInterceptor().apply {
